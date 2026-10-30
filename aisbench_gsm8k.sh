@@ -75,6 +75,9 @@ WORK_DIR="$(cd "$WORK_DIR" && pwd -P)"
 cd "$CONFIG_DIR"
 echo "[AISBench] 当前目录：$PWD"
 echo "[AISBench] 使用配置：$CONFIG_PATH"
+echo '[WARN] 使用已有 AISBench 时，普通安装应修改 site-packages 中的模型配置，以这里打印的“使用配置”绝对路径为准。'
+echo '[WARN] 不要修改个人目录里另行下载、但未被当前环境使用的 benchmark/ais_bench 配置；修改那份不会生效。'
+echo '[INFO] 如果是 pip install -e 的 editable 安装，实际配置可能位于源码目录，仍以这里打印的路径为准。'
 echo "[AISBench] 结果目录：$WORK_DIR"
 echo '[WARN] 这是当前安装的共享模型配置，请勿并行运行其他会改写它的测试脚本。'
 

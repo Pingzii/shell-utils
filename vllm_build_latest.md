@@ -6,7 +6,7 @@ bash vllm_build_latest.sh
 ```
 
 在已配置 CANN、代理、torch 和 torch_npu 的 Ascend 容器中运行。
-只安装这两个项目，不安装或更新 afd-plugin；原有固定 0.30.0 的
+只安装这两个项目，不安装或更新 afd-plugin；原有固定版本的
 `afd_build_and_compile.sh` 不变。
 
 ## 执行内容

@@ -29,10 +29,10 @@
 #       https://github.com/vllm-project/vllm.git
 #
 #     ref:
-#       v0.30.0 (commit ced6857a)
+#       v0.32.0 (commit 5df63a72)
 #
 #     特殊处理：
-#       只获取 v0.30.0
+#       只获取 v0.32.0
 #       depth = 1
 #
 #
@@ -41,11 +41,11 @@
 #       https://github.com/vllm-project/vllm-ascend.git
 #
 #     commit:
-#       8d4409d6
+#       bd42eea0
 #
 #     处理：
 #       正常 git clone 整个仓库
-#       checkout 8d4409d6
+#       checkout bd42eea0
 #
 #
 #   afd-plugin
@@ -241,14 +241,14 @@ STAMP_DIR="${ROOT}/.build_stamps"
 # -----------------------------------------------------------------------------
 # vLLM
 #
-# 只获取 v0.30.0，depth=1，并校验目标 commit。
+# 只获取 v0.32.0，depth=1，并校验目标 commit。
 # -----------------------------------------------------------------------------
 
 VLLM_URL="https://github.com/vllm-project/vllm.git"
 
-VLLM_REF="v0.30.0"
+VLLM_REF="v0.32.0"
 
-VLLM_COMMIT="ced6857afa0ea7b2e3f0846a62e1394e90f15607"
+VLLM_COMMIT="5df63a7203cdb9328d824a27b682e77c7b9928be"
 
 
 # -----------------------------------------------------------------------------
@@ -259,7 +259,7 @@ VLLM_COMMIT="ced6857afa0ea7b2e3f0846a62e1394e90f15607"
 
 VLLM_ASCEND_URL="https://github.com/vllm-project/vllm-ascend.git"
 
-VLLM_ASCEND_COMMIT="8d4409d6256d8a6729140ddcc0d1889e3f96cdd6"
+VLLM_ASCEND_COMMIT="bd42eea01d8312c4df469fabaed45f77a12df4d3"
 
 
 # -----------------------------------------------------------------------------
@@ -451,7 +451,7 @@ echo "[env] SOC_VERSION=$SOC_VERSION"
 #
 #   只获取：
 #
-#       v0.30.0
+#       v0.32.0
 #
 #   depth：
 #
@@ -461,14 +461,14 @@ echo "[env] SOC_VERSION=$SOC_VERSION"
 # 实际命令：
 #
 #   git clone
-#       --branch v0.30.0
+#       --branch v0.32.0
 #       --single-branch
 #       --depth 1
 #
 #
 # 注意：
 #
-# v0.30.0 是 tag，
+# v0.32.0 是 tag，
 # 但 git clone --branch 同样支持指定 tag。
 #
 # =============================================================================
@@ -613,7 +613,7 @@ clone_vllm()
 #
 # clone 完以后：
 #
-#   checkout --detach 8d4409d6
+#   checkout --detach bd42eea0
 #
 # =============================================================================
 
@@ -1111,20 +1111,26 @@ cd "$VLLM_DIR"
 # 防止构建 vLLM 时重新拉取 stock torch。
 # -----------------------------------------------------------------------------
 
-if [[ -f use_existing_torch.py ]]; then
+if [[ -f tools/use_existing_torch.py ]]; then
 
-    echo "[vllm] Reusing existing torch stack..."
+    TORCH_REUSE_SCRIPT="tools/use_existing_torch.py"
 
-    python3 use_existing_torch.py
+elif [[ -f use_existing_torch.py ]]; then
+
+    TORCH_REUSE_SCRIPT="use_existing_torch.py"
 
 else
 
-    echo "[ERROR] use_existing_torch.py not found:"
-    echo "        $VLLM_DIR/use_existing_torch.py"
+    echo "[ERROR] use_existing_torch.py not found under tools/ or repository root:"
+    echo "        $VLLM_DIR"
 
     exit 1
 
 fi
+
+echo "[vllm] Reusing existing torch stack..."
+
+python3 "$TORCH_REUSE_SCRIPT"
 
 
 # -----------------------------------------------------------------------------
@@ -1144,7 +1150,7 @@ if need_build \
 
 
     VLLM_TARGET_DEVICE=empty \
-    SETUPTOOLS_SCM_PRETEND_VERSION=0.30.0 \
+    SETUPTOOLS_SCM_PRETEND_VERSION=0.32.0 \
     python3 -m pip install \
         -e . \
         --no-build-isolation
@@ -1167,7 +1173,7 @@ fi
 # -----------------------------------------------------------------------------
 # vLLM 安装过程可能修改 numpy / fastapi。
 #
-# 恢复 Ascend 环境版本。
+# 恢复 Ascend 环境版本；FastAPI 范围与 v0.32.0 及 bd42eea0 的上游要求一致。
 # -----------------------------------------------------------------------------
 
 echo
@@ -1176,7 +1182,7 @@ echo "[vllm] Restoring numpy / fastapi..."
 
 python3 -m pip install \
     "numpy==1.26.4" \
-    "fastapi<0.124.0"
+    "fastapi>=0.133.0,<0.137.0"
 
 
 # -----------------------------------------------------------------------------
@@ -1605,7 +1611,7 @@ echo "  vllm:"
 echo "    ref   = $VLLM_REF"
 echo "    commit= $VLLM_COMMIT"
 echo "    depth = 1"
-echo "    only v0.30.0 is downloaded"
+echo "    only v0.32.0 is downloaded"
 
 
 echo

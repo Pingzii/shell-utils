@@ -304,9 +304,8 @@ EOF
     echo "  plogerr='grep -iE \"ERROR|kernel|kernel_name|operator|\bOOM\b|hccl\"'"
 
     echo
-    echo "AISBench aliases（直接输入名称即可跳转）:"
-    echo "  ais -> /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench"
-    echo "  ais_vllm_api -> /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench/benchmark/configs/models/vllm_api"
+    echo "AISBench aliases（已写入 $BASHRC，直接输入名称即可跳转）:"
+    alias ais ais_vllm_api
 
     echo
     echo "Current directory:"

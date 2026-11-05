@@ -9,6 +9,7 @@ set -euo pipefail
 # 可选第五参数为 max_out_len（默认保留 32768）；batch_size 固定 128。
 # bash aisbench_gsm8k.sh perf /data/weights/Qwen3-32B Qwen 8000 512
 # accuracy: ignore_eos=False，输出需足够长以得到最终答案；perf: ignore_eos=True。
+# 自动将 ais / ais_vllm_api 跳转别名写入当前用户 ~/.bashrc；source ~/.bashrc 后生效。
 
 MODE="${1:-}"
 MODEL_PATH="${2:-}"
@@ -70,6 +71,42 @@ if [[ ! -f "$CONFIG_PATH" ]]; then
     echo "[ERROR] 当前安装中未找到模型配置：$CONFIG_PATH" >&2
     exit 1
 fi
+# 现有容器无需重新初始化：按实际安装路径新增/更新别名，重复运行不追加重复定义。
+# AISBENCH_BASHRC 可显式指定目标文件，默认是当前容器用户的 ~/.bashrc。
+"$PYTHON" - "${AISBENCH_BASHRC:-$HOME/.bashrc}" "$PACKAGE_DIR" "$CONFIG_DIR" <<'PY'
+from datetime import datetime
+from pathlib import Path
+import re
+import shlex
+import shutil
+import sys
+
+bashrc = Path(sys.argv[1])
+original = bashrc.read_text(encoding="utf-8") if bashrc.exists() else ""
+content = original
+missing = []
+for name, directory in (("ais", sys.argv[2]), ("ais_vllm_api", sys.argv[3])):
+    definition = f"alias {name}=" + shlex.quote("cd -- " + shlex.quote(directory))
+    pattern = re.compile(r"^([ \t]*)alias[ \t]+" + re.escape(name) + r"=.*$", re.MULTILINE)
+    if pattern.search(content):
+        content = pattern.sub(lambda match: match.group(1) + definition, content)
+    else:
+        missing.append(definition)
+if missing:
+    if content and not content.endswith("\n"):
+        content += "\n"
+    content += "\n# AISBench directory aliases\n" + "\n".join(missing) + "\n"
+if content != original:
+    bashrc.parent.mkdir(parents=True, exist_ok=True)
+    if bashrc.exists():
+        backup = bashrc.with_name(bashrc.name + ".bak.aisbench." + datetime.now().strftime("%Y%m%d_%H%M%S_%f"))
+        shutil.copy2(bashrc, backup)
+        print("[AISBench] .bashrc 备份：", backup)
+    bashrc.write_text(content, encoding="utf-8")
+print("[AISBench] 路径别名已同步：", bashrc)
+print("[AISBench] 执行 source " + shlex.quote(str(bashrc)) + " 后，输入 ais 或 ais_vllm_api 跳转（不是 cd ais）。")
+PY
+
 mkdir -p "$WORK_DIR"
 WORK_DIR="$(cd "$WORK_DIR" && pwd -P)"
 cd "$CONFIG_DIR"

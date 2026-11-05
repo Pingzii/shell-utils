@@ -43,6 +43,8 @@
 #        plog='cd ~/ascend/log/debug/plog'
 #        plogls='ls -lht ~/ascend/log/debug/plog | head -30'
 #        plogerr='grep -iE "ERROR|kernel|kernel_name|operator|\bOOM\b|hccl"'
+#        ais='cd /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench'
+#        ais_vllm_api='cd /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench/benchmark/configs/models/vllm_api'
 #   7. 自动 cd /home/s00988495
 #   8. 进入交互式 bash
 #
@@ -210,6 +212,11 @@ alias plog='cd ~/ascend/log/debug/plog'
 alias plogls='ls -lht ~/ascend/log/debug/plog | head -30'
 alias plogerr='grep -iE "ERROR|kernel|kernel_name|operator|\bOOM\b|hccl"'
 
+# AISBench 路径别名：直接输入 ais / ais_vllm_api，不是 cd ais。
+# GSM8K 脚本运行时会按实际安装路径同步更新这两个别名。
+alias ais='cd /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench'
+alias ais_vllm_api='cd /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench/benchmark/configs/models/vllm_api'
+
 
 # ============================================================================
 # Default working directory
@@ -235,6 +242,9 @@ EOF
     alias plog='cd ~/ascend/log/debug/plog'
     alias plogls='ls -lht ~/ascend/log/debug/plog | head -30'
     alias plogerr='grep -iE "ERROR|kernel|kernel_name|operator|\bOOM\b|hccl"'
+
+    alias ais='cd /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench'
+    alias ais_vllm_api='cd /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench/benchmark/configs/models/vllm_api'
 
     export GIT_SSL_NO_VERIFY=1
 
@@ -292,6 +302,11 @@ EOF
     echo "  plog='cd ~/ascend/log/debug/plog'"
     echo "  plogls='ls -lht ~/ascend/log/debug/plog | head -30'"
     echo "  plogerr='grep -iE \"ERROR|kernel|kernel_name|operator|\bOOM\b|hccl\"'"
+
+    echo
+    echo "AISBench aliases（直接输入名称即可跳转）:"
+    echo "  ais -> /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench"
+    echo "  ais_vllm_api -> /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench/benchmark/configs/models/vllm_api"
 
     echo
     echo "Current directory:"

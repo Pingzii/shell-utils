@@ -38,10 +38,10 @@
 #       https://github.com/vllm-project/vllm.git
 #
 #     ref:
-#       v0.30.0 (commit ced6857a)
+#       v0.32.0 (commit 5df63a72)
 #
 #     特殊处理：
-#       只获取 v0.30.0
+#       只获取 v0.32.0
 #       depth = 1
 #
 #
@@ -50,16 +50,16 @@
 #       https://github.com/vllm-project/vllm-ascend.git
 #
 #     commit:
-#       8d4409d6
+#       bd42eea0
 #
 #     处理：
 #       正常 git clone 整个仓库
-#       checkout 8d4409d6
-#       cherry-pick PR #17998 的改名提交
+#       checkout bd42eea0
+#       检查 PR #17998 的改名，已包含则跳过
 #       （kda_gate_cumsum -> kda_gate_cumsum_vllm，见第 9b 节）
-#       再给另外两个撞名算子改名
+#       再检查另外两个撞名算子，已改名或删除则跳过
 #       （chunk_gated_delta_rule_fwd_h / causal_conv1d，见第 9c 节）
-#       共新增两个 commit，HEAD 不再等于 8d4409d6
+#       bd42eea0 已包含上述修复，不额外生成改名 commit
 #
 #
 #   afd-plugin
@@ -117,7 +117,8 @@
 #     causal_conv1d                -> causal_conv1d_vllm
 #         见第 9c 节
 #
-#   共产生两个 commit，只改符号名，不改任何计算逻辑。
+#   旧基线需要时产生两个 commit，只改符号名，不改任何计算逻辑。
+#   当前 bd42eea0 已完成前两项改名，并删除旧 causal_conv1d，直接跳过。
 #
 #   该改动是确定性的：同一个基线 commit 上重复执行会得到同一个 commit SHA，
 #   所以 build stamp 依然有效，不会每次重复编译 vLLM-Ascend。
@@ -272,26 +273,26 @@ STAMP_DIR="${ROOT}/.build_stamps"
 # -----------------------------------------------------------------------------
 # vLLM
 #
-# 只获取 v0.30.0，depth=1，并校验目标 commit。
+# 只获取 v0.32.0，depth=1，并校验目标 commit。
 # -----------------------------------------------------------------------------
 
 VLLM_URL="https://github.com/vllm-project/vllm.git"
 
-VLLM_REF="v0.30.0"
+VLLM_REF="v0.32.0"
 
-VLLM_COMMIT="ced6857afa0ea7b2e3f0846a62e1394e90f15607"
+VLLM_COMMIT="5df63a7203cdb9328d824a27b682e77c7b9928be"
 
 
 # -----------------------------------------------------------------------------
 # vLLM-Ascend
 #
 # 正常完整 clone，然后 checkout 固定 commit，
-# 再 cherry-pick PR #17998 的改名提交。
+# 再检查 PR #17998 的改名，已包含则跳过 cherry-pick。
 # -----------------------------------------------------------------------------
 
 VLLM_ASCEND_URL="https://github.com/vllm-project/vllm-ascend.git"
 
-VLLM_ASCEND_COMMIT="8d4409d6256d8a6729140ddcc0d1889e3f96cdd6"
+VLLM_ASCEND_COMMIT="bd42eea01d8312c4df469fabaed45f77a12df4d3"
 
 
 # -----------------------------------------------------------------------------
@@ -510,7 +511,7 @@ echo "[env] SOC_VERSION=$SOC_VERSION"
 #
 #   只获取：
 #
-#       v0.30.0
+#       v0.32.0
 #
 #   depth：
 #
@@ -520,14 +521,14 @@ echo "[env] SOC_VERSION=$SOC_VERSION"
 # 实际命令：
 #
 #   git clone
-#       --branch v0.30.0
+#       --branch v0.32.0
 #       --single-branch
 #       --depth 1
 #
 #
 # 注意：
 #
-# v0.30.0 是 tag，
+# v0.32.0 是 tag，
 # 但 git clone --branch 同样支持指定 tag。
 #
 # =============================================================================
@@ -672,7 +673,7 @@ clone_vllm()
 #
 # clone 完以后：
 #
-#   checkout --detach 8d4409d6
+#   checkout --detach bd42eea0
 #
 # =============================================================================
 
@@ -852,7 +853,8 @@ clone_vllm_ascend()
 #
 # 为什么不能直接 git cherry-pick：
 #
-#   本脚本固定 VLLM_ASCEND_COMMIT = 8d4409d6，
+#   以下冲突处理用于旧 8d4409d6 基线；当前 bd42eea0 已包含改名，直接跳过。
+#   旧脚本固定 VLLM_ASCEND_COMMIT = 8d4409d6，
 #   而该 PR 的基线是 dd87d93c，两者相差 166 个 commit。
 #   其中四个共享文件被这 166 个 commit 改过：
 #
@@ -1509,6 +1511,17 @@ apply_vllm_ascend_op_renames()
     cd "$dir"
 
 
+    # 新基线已改名 chunk_gated_delta_rule_fwd_h，并删除旧 causal_conv1d。
+    # 没有旧目录时无需生成补丁，也不要求已删除的算子出现新目录。
+    if [[ ! -d csrc/moe/chunk_gated_delta_rule_fwd_h ]] && \
+       [[ ! -d csrc/moe/causal_conv1d ]]; then
+
+        echo "[rename] 旧算子目录已改名或删除，跳过额外改名。"
+
+        return 0
+    fi
+
+
     # 进入本函数时的 HEAD（= 9b 那个 cherry-pick 之后的 commit）。
     # 任何一项校验不过都回退到这里，绝不把半成品留给编译。
     local prev_head
@@ -1929,8 +1942,8 @@ git -C "$ROOT/vllm" log \
 echo
 echo "[vllm-ascend]"
 echo "  base commit : $VLLM_ASCEND_COMMIT"
-echo "  cherry-pick : PR #$VLLM_ASCEND_PR_NUMBER"
-echo "  renames     : chunk_gated_delta_rule_fwd_h / causal_conv1d"
+echo "  PR check    : #$VLLM_ASCEND_PR_NUMBER（已包含则跳过）"
+echo "  rename check: chunk_gated_delta_rule_fwd_h / causal_conv1d（已改名或删除则跳过）"
 git -C "$ROOT/vllm-ascend" log \
     --oneline \
     -1
@@ -2063,20 +2076,26 @@ cd "$VLLM_DIR"
 # 防止构建 vLLM 时重新拉取 stock torch。
 # -----------------------------------------------------------------------------
 
-if [[ -f use_existing_torch.py ]]; then
+if [[ -f tools/use_existing_torch.py ]]; then
 
-    echo "[vllm] Reusing existing torch stack..."
+    TORCH_REUSE_SCRIPT="tools/use_existing_torch.py"
 
-    python3 use_existing_torch.py
+elif [[ -f use_existing_torch.py ]]; then
+
+    TORCH_REUSE_SCRIPT="use_existing_torch.py"
 
 else
 
-    echo "[ERROR] use_existing_torch.py not found:"
-    echo "        $VLLM_DIR/use_existing_torch.py"
+    echo "[ERROR] use_existing_torch.py not found under tools/ or repository root:"
+    echo "        $VLLM_DIR"
 
     exit 1
 
 fi
+
+echo "[vllm] Reusing existing torch stack..."
+
+python3 "$TORCH_REUSE_SCRIPT"
 
 
 # -----------------------------------------------------------------------------
@@ -2096,7 +2115,7 @@ if need_build \
 
 
     VLLM_TARGET_DEVICE=empty \
-    SETUPTOOLS_SCM_PRETEND_VERSION=0.30.0 \
+    SETUPTOOLS_SCM_PRETEND_VERSION=0.32.0 \
     python3 -m pip install \
         -e . \
         --no-build-isolation
@@ -2119,7 +2138,7 @@ fi
 # -----------------------------------------------------------------------------
 # vLLM 安装过程可能修改 numpy / fastapi。
 #
-# 恢复 Ascend 环境版本。
+# 恢复 Ascend 环境版本；FastAPI 范围与 v0.32.0 及 bd42eea0 的上游要求一致。
 # -----------------------------------------------------------------------------
 
 echo
@@ -2128,7 +2147,7 @@ echo "[vllm] Restoring numpy / fastapi..."
 
 python3 -m pip install \
     "numpy==1.26.4" \
-    "fastapi<0.124.0"
+    "fastapi>=0.133.0,<0.137.0"
 
 
 # -----------------------------------------------------------------------------
@@ -2194,8 +2213,8 @@ if need_build \
     echo
     echo "[vllm-ascend] Building..."
     echo "[vllm-ascend] base commit=$VLLM_ASCEND_COMMIT"
-    echo "[vllm-ascend] cherry-pick=PR #$VLLM_ASCEND_PR_NUMBER"
-    echo "[vllm-ascend] renames=chunk_gated_delta_rule_fwd_h / causal_conv1d"
+    echo "[vllm-ascend] PR #$VLLM_ASCEND_PR_NUMBER：已包含则跳过 cherry-pick"
+    echo "[vllm-ascend] 额外算子改名：已改名或删除则跳过"
     echo "[vllm-ascend] SOC_VERSION=$SOC_VERSION"
     echo
 
@@ -2401,7 +2420,7 @@ git -C "$ROOT/vllm-ascend" \
     rev-parse \
     --short HEAD
 
-echo "                   (base $VLLM_ASCEND_COMMIT + PR #$VLLM_ASCEND_PR_NUMBER + 2 个改名)"
+echo "                   (base $VLLM_ASCEND_COMMIT；补丁按需应用，已包含则跳过)"
 
 
 printf "%-18s " "afd-plugin:"
@@ -2583,18 +2602,18 @@ echo "  vllm:"
 echo "    ref   = $VLLM_REF"
 echo "    commit= $VLLM_COMMIT"
 echo "    depth = 1"
-echo "    only v0.30.0 is downloaded"
+echo "    only $VLLM_REF is downloaded"
 
 
 echo
 echo "  vllm-ascend:"
 echo "    clone       = normal full git clone"
 echo "    base commit = $VLLM_ASCEND_COMMIT"
-echo "    cherry-pick = PR #$VLLM_ASCEND_PR_NUMBER"
+echo "    PR check    = #$VLLM_ASCEND_PR_NUMBER（已包含则跳过 cherry-pick）"
 echo "                  $VLLM_ASCEND_PR_COMMIT"
 echo "                  (kda_gate_cumsum -> kda_gate_cumsum_vllm)"
-echo "    renames     = chunk_gated_delta_rule_fwd_h -> chunk_gated_delta_rule_fwd_h_vllm"
-echo "                  causal_conv1d -> causal_conv1d_vllm"
+echo "    rename check= chunk_gated_delta_rule_fwd_h -> chunk_gated_delta_rule_fwd_h_vllm"
+echo "                  causal_conv1d -> causal_conv1d_vllm（已改名或删除则跳过）"
 
 
 echo

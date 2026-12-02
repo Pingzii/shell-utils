@@ -66,7 +66,7 @@ set -euo pipefail
 USER_HOME="/home/s00988495"
 PROXY_FILE="${USER_HOME}/proxy.sh"
 SCRIPT_PATH="${USER_HOME}/create-container.sh"
-PROXY_IP="${PROXY_IP:-141.2.131.192}"
+PROXY_IP="${PROXY_IP:-141.0.205.82}"
 
 
 # =============================================================================
@@ -500,7 +500,7 @@ if [[ ! -f "$PROXY_FILE" ]]; then
     cat > "$PROXY_FILE" <<'EOF'
 #!/usr/bin/env bash
 
-export ip_addr=141.2.131.192
+export ip_addr=141.0.205.82
 
 export http_proxy="http://p_atlas:proxy%40123@$ip_addr:8080"
 export https_proxy="$http_proxy"
@@ -530,7 +530,7 @@ fi
 # =============================================================================
 #
 # proxy.sh 已存在时也必须更新，因为代理机器重启后 IP 可能变化。
-# 默认使用 141.2.131.192，也可以在执行脚本时通过 PROXY_IP 覆盖：
+# 默认使用 141.0.205.82，也可以在执行脚本时通过 PROXY_IP 覆盖：
 #
 #   PROXY_IP=141.2.x.x bash create_container.sh ...
 #

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 用法：source ./proxy.sh（不要 bash proxy.sh，否则变量无法保留）。
-# 默认代理 141.2.131.192:8080；IP 变化时可先 export PROXY_IP=新IP。
+# 默认代理 141.0.205.82:8080；IP 变化时可先 export PROXY_IP=新IP。
 # 用户名默认 p_atlas；密码隐藏输入，也可由 PROXY_PASSWORD 环境变量提供。
 # 再次 source 时复用当前终端中的认证信息，不需要重复输入。
 # 不启用 set -euo pipefail，避免改变调用者的 Shell 行为。
@@ -18,7 +18,7 @@ if [[ "$-" == *x* ]]; then
 fi
 
 # 保留此独立 export 行，兼容 create_container.sh 对 proxy.sh 的 IP 同步。
-export ip_addr="${PROXY_IP:-141.2.131.192}"
+export ip_addr="${PROXY_IP:-141.0.205.82}"
 
 _afd_proxy_encode()
 {
@@ -139,8 +139,8 @@ fi
 # 如果代理配置完成后仍然无法联网：
 # 1. 检查宿主机上的 IPOP 是否正常启动。
 # 2. 确认 IPOP 的代理映射正常，监听地址和端口可用。
-# 3. 检查当前环境能否连接代理，例如 141.2.131.192:8080：
-#      nc -vz 141.2.131.192 8080
+# 3. 检查当前环境能否连接代理，例如 141.0.205.82:8080：
+#      nc -vz 141.0.205.82 8080
 # 4. 检查 Shell、Git、pip 的代理/源配置，以及其他作用域和环境变量的覆盖。
 # 5. 如果只有 Git 失败，再排查 TLS 证书、动态库及 Git 配置来源。
 #

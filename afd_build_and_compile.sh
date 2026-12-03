@@ -41,11 +41,11 @@
 #       https://github.com/vllm-project/vllm-ascend.git
 #
 #     commit:
-#       bd42eea0
+#       7dcdb690
 #
 #     处理：
 #       正常 git clone 整个仓库
-#       checkout bd42eea0
+#       checkout 7dcdb690
 #
 #
 #   afd-plugin
@@ -259,7 +259,7 @@ VLLM_COMMIT="62d4bc3c7e33b1b6c906e233e6af2d3506c482ca"
 
 VLLM_ASCEND_URL="https://github.com/vllm-project/vllm-ascend.git"
 
-VLLM_ASCEND_COMMIT="bd42eea01d8312c4df469fabaed45f77a12df4d3"
+VLLM_ASCEND_COMMIT="7dcdb690caf879a17ab07382880d5773f5202e20"
 
 
 # -----------------------------------------------------------------------------
@@ -613,7 +613,7 @@ clone_vllm()
 #
 # clone 完以后：
 #
-#   checkout --detach bd42eea0
+#   checkout --detach 7dcdb690
 #
 # =============================================================================
 
@@ -1173,7 +1173,7 @@ fi
 # -----------------------------------------------------------------------------
 # vLLM 安装过程可能修改 numpy / fastapi。
 #
-# 恢复 Ascend 环境版本；FastAPI 范围与 v0.34.0 及 bd42eea0 的上游要求一致。
+# 恢复 Ascend 环境版本；FastAPI 范围与 v0.34.0 及 7dcdb690 的上游要求一致。
 # -----------------------------------------------------------------------------
 
 echo

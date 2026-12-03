@@ -29,10 +29,10 @@
 #       https://github.com/vllm-project/vllm.git
 #
 #     ref:
-#       v0.32.0 (commit 5df63a72)
+#       v0.34.0 (commit 62d4bc3c)
 #
 #     特殊处理：
-#       只获取 v0.32.0
+#       只获取 v0.34.0
 #       depth = 1
 #
 #
@@ -241,14 +241,14 @@ STAMP_DIR="${ROOT}/.build_stamps"
 # -----------------------------------------------------------------------------
 # vLLM
 #
-# 只获取 v0.32.0，depth=1，并校验目标 commit。
+# 只获取 v0.34.0，depth=1，并校验目标 commit。
 # -----------------------------------------------------------------------------
 
 VLLM_URL="https://github.com/vllm-project/vllm.git"
 
-VLLM_REF="v0.32.0"
+VLLM_REF="v0.34.0"
 
-VLLM_COMMIT="5df63a7203cdb9328d824a27b682e77c7b9928be"
+VLLM_COMMIT="62d4bc3c7e33b1b6c906e233e6af2d3506c482ca"
 
 
 # -----------------------------------------------------------------------------
@@ -451,7 +451,7 @@ echo "[env] SOC_VERSION=$SOC_VERSION"
 #
 #   只获取：
 #
-#       v0.32.0
+#       v0.34.0
 #
 #   depth：
 #
@@ -461,14 +461,14 @@ echo "[env] SOC_VERSION=$SOC_VERSION"
 # 实际命令：
 #
 #   git clone
-#       --branch v0.32.0
+#       --branch v0.34.0
 #       --single-branch
 #       --depth 1
 #
 #
 # 注意：
 #
-# v0.32.0 是 tag，
+# v0.34.0 是 tag，
 # 但 git clone --branch 同样支持指定 tag。
 #
 # =============================================================================
@@ -1150,7 +1150,7 @@ if need_build \
 
 
     VLLM_TARGET_DEVICE=empty \
-    SETUPTOOLS_SCM_PRETEND_VERSION=0.32.0 \
+    SETUPTOOLS_SCM_PRETEND_VERSION=0.34.0 \
     python3 -m pip install \
         -e . \
         --no-build-isolation
@@ -1173,7 +1173,7 @@ fi
 # -----------------------------------------------------------------------------
 # vLLM 安装过程可能修改 numpy / fastapi。
 #
-# 恢复 Ascend 环境版本；FastAPI 范围与 v0.32.0 及 bd42eea0 的上游要求一致。
+# 恢复 Ascend 环境版本；FastAPI 范围与 v0.34.0 及 bd42eea0 的上游要求一致。
 # -----------------------------------------------------------------------------
 
 echo
@@ -1611,7 +1611,7 @@ echo "  vllm:"
 echo "    ref   = $VLLM_REF"
 echo "    commit= $VLLM_COMMIT"
 echo "    depth = 1"
-echo "    only v0.32.0 is downloaded"
+echo "    only v0.34.0 is downloaded"
 
 
 echo

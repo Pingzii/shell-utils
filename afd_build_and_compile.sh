@@ -100,6 +100,20 @@
 
 set -euo pipefail
 
+# 启动时先展示目录选择方式。
+printf '%s\n' \
+    '[目录选择] /home 下的工作目录名可以自定义：' \
+    '  直接回车：使用默认目录名 s00988495。' \
+    '  输入名称：例如 s00988495_xxxx，使用 /home/s00988495_xxxx。' \
+    '  预设名称：AFD_HOME_NAME=s00988495_xxxx bash afd_build_and_compile.sh ...'
+printf '%s\n' '  AFD 构建目录为 /home/<目录名>/AFD；显式设置 AFD_ROOT 时优先使用该路径。'
+if [[ -n "${AFD_ROOT:-}" ]]; then
+    printf '  当前 AFD_ROOT：%s，不再提问目录名。\n' "$AFD_ROOT"
+elif [[ -n "${AFD_HOME_NAME:-}" ]]; then
+    printf '  当前已预设目录名：%s，将沿用该选择。\n' "$AFD_HOME_NAME"
+fi
+
+
 
 # =============================================================================
 # 0. 参数

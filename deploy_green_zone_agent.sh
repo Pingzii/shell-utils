@@ -6,12 +6,13 @@ set -euo pipefail
 # 最小用法：
 #   bash deploy_green_zone_agent.sh
 #
-# 默认复用 create_container.sh 中的目录约定：
-#   绿区持久化目录：/home/s00988495
-#   proxy.sh：       /home/s00988495/proxy.sh
-#   离线安装脚本：   /home/s00988495/claude-offline-aarch64.sh
-#   AFD：            /home/s00988495/AFD
-#   inference-toolkit：/home/s00988495/inference-toolkit
+# 默认沿用 create_container.sh 选定的 AFD_HOME_NAME，未设置时使用 s00988495。
+# 可用 GREEN_ZONE_HOME 或 --green-home 显式覆盖完整路径。
+#   绿区持久化目录：/home/<目录名>
+#   proxy.sh：       /home/<目录名>/proxy.sh
+#   离线安装脚本：   /home/<目录名>/claude-offline-aarch64.sh
+#   AFD：            /home/<目录名>/AFD
+#   inference-toolkit：/home/<目录名>/inference-toolkit
 #
 # 首次运行会静默读取 API Key，自动保存到持久化目录；不会打印 Key，
 # 也不会让 Key 出现在命令历史或进程参数中。
@@ -26,7 +27,7 @@ BASE_URL=""
 PROXY_SCRIPT=""
 OFFLINE_INSTALLER=""
 CODEHUB_IP="141.2.250.30"
-GREEN_ZONE_HOME="${GREEN_ZONE_HOME:-/home/s00988495}"
+GREEN_ZONE_HOME="${GREEN_ZONE_HOME:-/home/${AFD_HOME_NAME:-s00988495}}"
 AFD_ROOT="${AFD_ROOT:-}"
 WORKSPACE_DIR=""
 TOOLKIT_ARCHIVE=""
@@ -49,7 +50,7 @@ usage() {
 可选：
   --base-url URL            自定义 ANTHROPIC_BASE_URL；不传则保留已有配置
   --green-home PATH         Docker 挂载的绿区持久化目录
-                            默认：/home/s00988495
+                            默认沿用 AFD_HOME_NAME；未设置时 /home/s00988495
   --afd-root PATH           AFD 根目录
                             默认：<green-home>/AFD
   --proxy-script PATH       绿区 proxy.sh 路径
@@ -84,7 +85,8 @@ usage() {
        <green-home>/.secrets/claude.key
      后续运行默认复用；文件权限自动设置为 600。该 Key 会同时写入
      ANTHROPIC_AUTH_TOKEN 和 ANTHROPIC_API_KEY。
-  3. 默认目录与 create_container.sh 的 /home/s00988495 约定一致。
+  3. 默认沿用 create_container.sh 选定的 /home/<AFD_HOME_NAME>；未设置目录名时
+     使用 /home/s00988495。GREEN_ZONE_HOME / --green-home 可显式覆盖完整路径。
   4. CodeHub hosts 地址固定为 141.2.250.30，部署日志会打印该地址。
   5. 只有灵枢明确提供自定义网关时，才需要传 --base-url。
   6. Claude 默认模型为 $DEFAULT_CLAUDE_MODEL；仅替换缺失、空值或旧版

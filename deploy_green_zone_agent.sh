@@ -19,7 +19,7 @@ set -euo pipefail
 SCRIPT_NAME="$(basename "$0")"
 DEFAULT_REPO_URL="https://szv-open.codehub.huawei.com/innersource/inference-toolkit_G/inference-toolkit.git"
 OFFLINE_INSTALLER_SOURCE="root@141.61.92.13:/home/w00984239/claude-offline-aarch64.sh"
-DEFAULT_CLAUDE_MODEL="DeepSeek-V4-Flash"
+DEFAULT_CLAUDE_MODEL="DeepSeek-V4.1-Flash"
 
 API_KEY_FILE=""
 BASE_URL=""
@@ -87,9 +87,8 @@ usage() {
   3. 默认目录与 create_container.sh 的 /home/s00988495 约定一致。
   4. CodeHub hosts 地址固定为 141.2.250.30，部署日志会打印该地址。
   5. 只有灵枢明确提供自定义网关时，才需要传 --base-url。
-  6. Claude 默认模型为 $DEFAULT_CLAUDE_MODEL；仅替换缺失、空值或原始
-     GLM-5.2 默认值，
-     已经改成其他模型的配置保持不变。
+  6. Claude 默认模型为 $DEFAULT_CLAUDE_MODEL；仅替换缺失、空值或旧版
+     GLM-5.2 / DeepSeek-V4-Flash 默认值，其他自定义模型保持不变。
   7. 未提供 env 文件时，保留 init_workspace.py 生成的模板，之后按机器填写。
   8. inference-toolkit 支持 Git clone、已解压目录，以及放在 <green-home>
      下的 inference-toolkit-master.tar.gz；检测到 tar 包时自动解压安装。
@@ -411,7 +410,7 @@ if base_url:
 env["ANTHROPIC_AUTH_TOKEN"] = token
 env["ANTHROPIC_API_KEY"] = token
 
-# 只替换离线包的 GLM-5.2 默认值。用户已经设置成其他模型时，不覆盖。
+# 迁移离线包的 GLM-5.2 和脚本旧版 DeepSeek-V4-Flash 默认值，保留其他自定义模型。
 model_keys = (
     "ANTHROPIC_MODEL",
     "ANTHROPIC_DEFAULT_OPUS_MODEL",
@@ -420,7 +419,7 @@ model_keys = (
 )
 updated_model_keys = []
 preserved_model_keys = []
-legacy_default_models = {"GLM-5.2", "GLM-5.2[1M]"}
+legacy_default_models = {"GLM-5.2", "GLM-5.2[1M]", "DEEPSEEK-V4-FLASH"}
 for key in model_keys:
     current = env.get(key)
     replace = current is None

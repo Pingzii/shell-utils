@@ -1,14 +1,48 @@
 # DeepSeek-V4.1 AFD 绿区验证指南（PR #693）
 
 本指南用于绿区 agent 在 A5 上验证 `afd-plugin` PR #693（DeepSeek-V4.1 AFD 角色拆分）。
-只做验证，**不修改仓库代码、不 push、不提交**。
+**不 push、不提交**；遇到代码问题时允许做最小本地修复，但必须完整报告，且后续要回流到蓝区 PR。
 
 - PR：<https://github.com/vllm-project/afd-plugin/pull/693>
 - 分支/head：`pr/534-v41` / `905ce8f7`
 - 目标：同步 CAMP2P、gate-on-FFN、`quant_mode=0`、text-only
 - 不覆盖：Async CAM、Async Mega、PCP、DBO、bounded replay、spec decode、gate-on-Attention
 
-## 0. 执行顺序
+## 0. 问题报告与本地修复纪律
+
+绿区不能往蓝区/公网传文件，所以任何失败和修复都必须**手动、完整**报告。
+这份指南允许在必要时做最小本地修复，但必须满足以下规则：
+
+1. **先记录，再修复**：报错出现时，先保存完整命令、日志尾部（至少 100 行）、
+   `git rev-parse HEAD`；不要在没有任何记录的情况下直接改代码。
+2. **最小 patch**：只改让当前阶段跑通所必需的行；不要重构、不要顺手改无关文件。
+3. **必须报告改了什么**：
+   - 文件 + 行号或函数；
+   - 修改前后的代码（`git diff` 全文）；
+   - 修改原因（为什么这是代码缺陷而不是环境问题）；
+   - 修改后重跑了哪些命令、结果如何；
+   - 如果打了本地 commit，给出 commit hash；如果没有 commit，给出
+     `git diff > /home/s00988495/runs/<stage>_fix.patch` 的路径。
+4. **不能把本地修复当成 PR 已验证**：报告里要明确区分
+   “原始 head 的结果”和“打上本地 patch 后的结果”。
+5. **修不了就停**：同一失败最多尝试 1 次最小修复；仍失败则保留现场、停止后续阶段并上报。
+6. **禁止**：push、上传、修改 vLLM/vLLM-Ascend 已跟踪源码、改权重、改测试预期、
+   为了让指标好看改 AISBench 配置而不记录。
+
+上报模板：
+
+```text
+阶段: A/B/C/D/E/F
+head: 905ce8f7（如有本地 patch，注明 patch 文件/commit）
+命令: ...
+原始报错: <关键 traceback / 最后 100 行>
+定位: 文件:行，为什么是代码问题
+本地修改: <git diff 全文>
+修改后结果: ...
+是否已回流蓝区: 未回流 / 已由蓝区修复（注明新 head）
+```
+
+## 0.1 执行顺序
 
 | 阶段 | 内容 | 是否必须 |
 |---|---|---|
@@ -20,7 +54,7 @@
 | F | graph 性能 | 必须（用于性能结论） |
 | G | 归档与收尾 | 必须 |
 
-任一步失败：保存现场，停止后续阶段并上报；不要为了通过去改代码或跳过阶段。
+任一步失败：保存现场，停止后续阶段并上报；允许按第 0 节做一次最小修复，但必须完整报告 diff，不能无记录地改代码或跳过阶段。
 
 ## 1. 环境与注册（A）
 
@@ -171,8 +205,12 @@ bash "$SHELL_UTILS/aisbench_synthetic_gen.sh" \
 ## 7. 归档与收尾（G）
 
 ```bash
-mkdir -p runs/v41_$(date +%Y%m%d_%H%M%S)
+RUN_DIR=runs/v41_$(date +%Y%m%d_%H%M%S)
+mkdir -p "$RUN_DIR"
 # 保存：a_v41_*.log / f_v41_*.log、curl json、AISBench summary、additional-config、git rev-parse
+git rev-parse HEAD > "$RUN_DIR/head.txt"
+git status --short > "$RUN_DIR/git_status.txt"
+git diff > "$RUN_DIR/local_changes.patch"      # 若有本地修复，必须归档
 ```
 
 停止顺序：先 Attention 再 FFN（SIGINT），确认 8 个 die 释放、18000/18010/6239 空闲。
@@ -186,13 +224,15 @@ mkdir -p runs/v41_$(date +%Y%m%d_%H%M%S)
 | OOM | 停止并上报；不要在绿区改 rank 或删参数；由蓝区决定 1A1F/其它切分 |
 | `compute_gate_on_attention` mismatch | A/F 必须都为 false，检查两边 `additional-config` |
 | replay 相关拒绝 | 确认脚本带 `--no-swa-bounded-replay` |
-| tokenizer/reasoning parser 报错 | 保存完整错误，不要自行删参数；反馈蓝区改脚本 |
+| tokenizer/reasoning parser 报错 | 保存完整错误；如需最小修复，按第 0 节记录 diff 并上报 |
 | graph capture 失败 | 记录失败阶段（capture/replay）与日志尾部，先回 eager 继续精度，不要改算子 |
+| 任何代码异常 | 先保存 traceback 和现场；修不修、怎么修都按第 0 节报告，不能只报“已修复” |
 
 ## 9. 上报格式
 
 ```text
 head: 905ce8f7
+本地修改: 无 / <patch 文件路径、git diff 全文、commit hash>
 stack: vLLM 0.34 / vLLM-Ascend 7dcdb690
 checkpoint: /mnt/share/weight/DeepSeek-V4.1-Flash, quantization=?
 config: 4A4F, CAMP2P, gate=false, quant_mode=0, block=128
@@ -202,6 +242,13 @@ graph accuracy: ? (samples=?)
 eager accuracy: ? (若未跑写 not run)
 graph perf: total=? token/s, output=? token/s, E2EL=?, failed=?, max_conc=?
 日志与 summary 路径: ...
+失败项（如有）:
+  阶段:
+  原始报错:
+  定位:
+  修改前/后 diff:
+  修改后重跑结果:
+  是否已回流蓝区:
 ```
 
-**注意**：本指南的结论只覆盖同步 CAMP2P + gate-on-FFN + quant_mode=0；不要把它写成 Async CAM/Mega 或 PCP/DBO 的验证。
+**注意**：本指南的结论只覆盖同步 CAMP2P + gate-on-FFN + quant_mode=0；不要把它写成 Async CAM/Mega 或 PCP/DBO 的验证。任何本地 patch 都必须回流 PR，不能只留在绿区。

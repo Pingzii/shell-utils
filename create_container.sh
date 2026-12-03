@@ -8,6 +8,10 @@
 #   bash create_container.sh <IMAGE> <CONTAINER_NAME> host
 #   bash create_container.sh <IMAGE> <CONTAINER_NAME> port <HOST_PORT:CONTAINER_PORT> [...]
 #
+# 运行时输入 /home 下的目录名，回车默认 s00988495。
+# 也可设置 AFD_HOME_NAME=s00988495_xxxx 跳过提问；该选择会传入容器，
+# 并写入 /root/.bashrc，供后续 AFD 构建沿用。
+#
 # 示例：
 #
 #   # 使用 host 网络
@@ -26,14 +30,14 @@
 #
 #
 # Host 侧：
-#   1. 创建 /home/s00988495
-#   2. 创建 /home/s00988495/proxy.sh
+#   1. 创建 /home/<目录名>
+#   2. 创建 /home/<目录名>/proxy.sh
 #   3. source proxy.sh
 #   4. 创建 / 启动 Docker 容器
 #   5. 调用本脚本的 container 模式
 #
 # Container 侧：
-#   1. source /home/s00988495/proxy.sh
+#   1. source /home/<目录名>/proxy.sh
 #   2. 配置 pip 阿里云源
 #   3. 配置 git proxy
 #   4. 关闭 git SSL verify
@@ -45,7 +49,7 @@
 #        plogerr='grep -iE "ERROR|kernel|kernel_name|operator|\bOOM\b|hccl"'
 #        ais='cd /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench'
 #        ais_vllm_api='cd /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench/benchmark/configs/models/vllm_api'
-#   7. 自动 cd /home/s00988495
+#   7. 自动 cd /home/<目录名>
 #   8. 进入交互式 bash
 #
 # 本脚本不负责：
@@ -63,10 +67,25 @@ set -euo pipefail
 # 全局配置
 # =============================================================================
 
-USER_HOME="/home/s00988495"
-PROXY_FILE="${USER_HOME}/proxy.sh"
-SCRIPT_PATH="${USER_HOME}/create-container.sh"
 PROXY_IP="${PROXY_IP:-141.0.205.82}"
+
+configure_user_home()
+{
+    if [[ -z "${AFD_HOME_NAME:-}" ]]; then
+        IFS= read -r -p "请输入 /home 下的目录名 [s00988495]: " AFD_HOME_NAME || true
+        AFD_HOME_NAME="${AFD_HOME_NAME:-s00988495}"
+    fi
+
+    if [[ ! "$AFD_HOME_NAME" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ ]]; then
+        echo "[ERROR] 目录名必须以字母、数字或下划线开头，且只能包含字母、数字、下划线、点和连字符。" >&2
+        exit 2
+    fi
+
+    export AFD_HOME_NAME
+    USER_HOME="/home/${AFD_HOME_NAME}"
+    PROXY_FILE="${USER_HOME}/proxy.sh"
+    SCRIPT_PATH="${USER_HOME}/create-container.sh"
+}
 
 
 # =============================================================================
@@ -74,6 +93,8 @@ PROXY_IP="${PROXY_IP:-141.0.205.82}"
 # =============================================================================
 
 if [[ "${1:-}" == "--inside-container" ]]; then
+
+    configure_user_home
 
     echo
     echo "==================================================================="
@@ -156,21 +177,23 @@ if [[ "${1:-}" == "--inside-container" ]]; then
 
     BASHRC="/root/.bashrc"
 
-    START_MARKER="# >>> s00988495-env >>>"
-    END_MARKER="# <<< s00988495-env <<<"
+    START_MARKER="# >>> afd-container-env >>>"
+    END_MARKER="# <<< afd-container-env <<<"
 
 
     # -------------------------------------------------------------------------
     # 删除旧配置块，防止重复追加
     # -------------------------------------------------------------------------
 
-    if grep -Fq "$START_MARKER" "$BASHRC" 2>/dev/null; then
+    if grep -Fq "$START_MARKER" "$BASHRC" 2>/dev/null ||
+       grep -Fq '# >>> s00988495-env >>>' "$BASHRC" 2>/dev/null; then
 
         echo
         echo "[INFO] Removing old shell configuration..."
 
         sed -i \
-            '/^# >>> s00988495-env >>>$/,/^# <<< s00988495-env <<<$/{d;}' \
+            -e '/^# >>> afd-container-env >>>$/,/^# <<< afd-container-env <<<$/{d;}' \
+            -e '/^# >>> s00988495-env >>>$/,/^# <<< s00988495-env <<<$/{d;}' \
             "$BASHRC"
 
     fi
@@ -182,16 +205,18 @@ if [[ "${1:-}" == "--inside-container" ]]; then
 
     echo "[INFO] Writing /root/.bashrc configuration..."
 
-    cat >> "$BASHRC" <<'EOF'
+    cat >> "$BASHRC" <<EOF
 
-# >>> s00988495-env >>>
+# >>> afd-container-env >>>
+
+export AFD_HOME_NAME="$AFD_HOME_NAME"
 
 # ============================================================================
 # Proxy
 # ============================================================================
 
-if [[ -f /home/s00988495/proxy.sh ]]; then
-    source /home/s00988495/proxy.sh
+if [[ -f "$PROXY_FILE" ]]; then
+    source "$PROXY_FILE"
 fi
 
 export GIT_SSL_NO_VERIFY=1
@@ -222,12 +247,12 @@ alias ais_vllm_api='cd /usr/local/python3.11.10/lib/python3.11/site-packages/ais
 # Default working directory
 # ============================================================================
 
-if [[ -d /home/s00988495 ]]; then
-    cd /home/s00988495
+if [[ -d "$USER_HOME" ]]; then
+    cd "$USER_HOME"
 fi
 
 
-# <<< s00988495-env <<<
+# <<< afd-container-env <<<
 
 EOF
 
@@ -352,6 +377,9 @@ usage() {
     echo "  bash $0 my-image:latest my-vllm port 2222:22"
     echo "  bash $0 my-image:latest my-vllm port 2222:22 18000:18000"
     echo
+    echo "目录名：运行时输入，回车默认 s00988495；也可用 AFD_HOME_NAME 预设。"
+    echo "  AFD_HOME_NAME=s00988495_xxxx bash $0 my-image:latest my-vllm host"
+    echo
 }
 
 
@@ -429,6 +457,8 @@ case "$NETWORK_MODE" in
         ;;
 esac
 
+configure_user_home
+
 
 echo
 echo "==================================================================="
@@ -457,7 +487,7 @@ echo
 
 
 # =============================================================================
-# 2. 创建 /home/s00988495
+# 2. 创建 /home/<目录名>
 # =============================================================================
 
 if [[ ! -d "$USER_HOME" ]]; then
@@ -567,7 +597,7 @@ echo "[INFO] ip_addr=$ip_addr"
 
 
 # =============================================================================
-# 5. 将当前脚本复制到 /home/s00988495
+# 5. 将当前脚本复制到 /home/<目录名>
 # =============================================================================
 #
 # 后面通过：
@@ -577,10 +607,10 @@ echo "[INFO] ip_addr=$ip_addr"
 # 所以：
 #
 # Host:
-#   /home/s00988495/create-container.sh
+#   /home/<目录名>/create-container.sh
 #
 # Container:
-#   /home/s00988495/create-container.sh
+#   /home/<目录名>/create-container.sh
 #
 # 对应同一个文件。
 #
@@ -725,6 +755,7 @@ else
 
     docker run \
         --name "$CONTAINER_NAME" \
+        --env "AFD_HOME_NAME=$AFD_HOME_NAME" \
         --runtime=runc \
         --user root \
         --interactive \
@@ -813,6 +844,7 @@ echo
 
 exec docker exec \
     --user root \
+    --env "AFD_HOME_NAME=$AFD_HOME_NAME" \
     -it \
     "$CONTAINER_NAME" \
     bash "$SCRIPT_PATH" --inside-container

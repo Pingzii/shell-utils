@@ -5,6 +5,10 @@
 #
 # A5 / Ascend950 AFD 推理栈一键构建脚本
 #
+# 工作目录为 /home/<目录名>/AFD，运行时输入目录名，回车默认 s00988495。
+# 可通过 AFD_HOME_NAME 预设目录名；从 create_container.sh 初始化的 shell 中
+# 自动沿用其选择。显式设置 AFD_ROOT 时，优先使用该完整路径，不再提问。
+#
 # !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 # !!! 重要：首次使用必须添加 --force 参数                              !!!
 # !!!                                                                        !!!
@@ -130,7 +134,7 @@ done
 #
 # 最终目录结构：
 #
-# /home/s00988495/AFD/
+# /home/<目录名>/AFD/
 #
 # ├── vllm/
 # ├── vllm-ascend/
@@ -146,7 +150,22 @@ done
 #
 # -----------------------------------------------------------------------------
 
-ROOT="${AFD_ROOT:-/home/s00988495/AFD}"
+if [[ -n "${AFD_ROOT:-}" ]]; then
+    ROOT="$AFD_ROOT"
+else
+    if [[ -z "${AFD_HOME_NAME:-}" ]]; then
+        IFS= read -r -p "请输入 /home 下的目录名 [s00988495]: " AFD_HOME_NAME || true
+        AFD_HOME_NAME="${AFD_HOME_NAME:-s00988495}"
+    fi
+
+    if [[ ! "$AFD_HOME_NAME" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ ]]; then
+        echo "[ERROR] 目录名必须以字母、数字或下划线开头，且只能包含字母、数字、下划线、点和连字符。" >&2
+        exit 2
+    fi
+
+    export AFD_HOME_NAME
+    ROOT="/home/${AFD_HOME_NAME}/AFD"
+fi
 
 
 # -----------------------------------------------------------------------------
@@ -171,7 +190,7 @@ ROOT="${AFD_ROOT:-/home/s00988495/AFD}"
 #   1. 正常显示在终端
 #   2. 同时写入：
 #
-#      /home/s00988495/AFD/logs/afd_build_all.log
+#      /home/<目录名>/AFD/logs/afd_build_all.log
 #
 # -----------------------------------------------------------------------------
 

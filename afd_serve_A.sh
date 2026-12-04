@@ -42,9 +42,11 @@ if [[ -n "$QUANTIZATION" ]]; then
     QUANT_ARGS+=(--quantization "$QUANTIZATION")
 fi
 
-# Engram is a V4.1 feature; pass the native runtime config only when present.
+# Engram is optional in the runtime: `_engram_enabled_for_runtime` requires an
+# explicit --engram-config. AFD bring-up disables it by default; set
+# ENABLE_ENGRAM=1 to enable it for the official checkpoint.
 ENGRAM_ARGS=()
-if [[ -z "${ENGRAM_CONFIG-}" ]] && grep -q 'engram' "$MODEL_PATH/config.json" 2>/dev/null; then
+if [[ -z "${ENGRAM_CONFIG-}" && "${ENABLE_ENGRAM:-0}" == "1" ]] && grep -q 'engram' "$MODEL_PATH/config.json" 2>/dev/null; then
     ENGRAM_CONFIG='{"cpu_offload":true,"dp_shared_memory":true}'
 fi
 if [[ -n "${ENGRAM_CONFIG-}" ]]; then

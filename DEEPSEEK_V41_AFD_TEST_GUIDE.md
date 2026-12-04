@@ -104,6 +104,10 @@ CAMP2pAFDConnector, gate=false, quant_mode=0
 block-size 128, DP4/TP1, eager 默认
 ```
 
+Engram 默认关闭：不传 --engram-config，模型不分配/不加载 Engram 表。需要时显式设置
+ENABLE_ENGRAM=1（Attention 角色生效）。关闭 Engram 后输出与启用 Engram 的 native 模型不同，
+精度不能和 native-with-Engram 直接对比；启动/Graph/性能冒烟可以关闭。
+
 如 checkpoint 不是该路径或量化格式不同，用环境变量覆盖，不要改脚本：
 
 ```bash

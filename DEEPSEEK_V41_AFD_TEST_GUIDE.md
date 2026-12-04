@@ -228,6 +228,7 @@ git diff > "$RUN_DIR/local_changes.patch"      # 若有本地修复，必须归�
 | OOM | 停止并上报；不要在绿区改 rank 或删参数；由蓝区决定 1A1F/其它切分 |
 | `compute_gate_on_attention` mismatch | A/F 必须都为 false，检查两边 `additional-config` |
 | replay 相关拒绝 | 确认脚本带 `--no-swa-bounded-replay` |
+| `aclrtHostRegisterV2 failed: rc=107000` + `Engram shared-memory` | Engram 仍被启用：不要传 `--engram-config`；用最新 shell-utils 脚本（默认关闭），或显式 `ENABLE_ENGRAM=0`。该错误是主机内存注册失败，不是模型权重问题 |
 | tokenizer/reasoning parser 报错 | 保存完整错误；如需最小修复，按第 0 节记录 diff 并上报 |
 | graph capture 失败 | 记录失败阶段（capture/replay）与日志尾部，先回 eager 继续精度，不要改算子 |
 | 任何代码异常 | 先保存 traceback 和现场；修不修、怎么修都按第 0 节报告，不能只报“已修复” |

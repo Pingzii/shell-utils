@@ -104,9 +104,11 @@ CAMP2pAFDConnector, gate=false, quant_mode=0
 block-size 128, DP4/TP1, eager 默认
 ```
 
-Engram 默认关闭：不传 --engram-config，模型不分配/不加载 Engram 表。需要时显式设置
-ENABLE_ENGRAM=1（Attention 角色生效）。关闭 Engram 后输出与启用 Engram 的 native 模型不同，
-精度不能和 native-with-Engram 直接对比；启动/Graph/性能冒烟可以关闭。
+Engram 只在 Attention 角色启用：官方精度/性能口径使用
+`ENABLE_ENGRAM=1` 启动 A；F 不传 `--engram-config`，因为 Engram 注入发生在
+decoder layer 输入侧，A 已把注入后的 hidden states 传给 F，F 只做专家计算。
+`ENABLE_ENGRAM=0` 只用于链路冒烟，不能用于和 native-with-Engram 比精度。
+给 F 加 `--engram-config` 只会重复注册整张表（约 94.42 GiB host/层），不改变数值。
 
 如 checkpoint 不是该路径或量化格式不同，用环境变量覆盖，不要改脚本：
 

@@ -61,7 +61,8 @@ FFN:
 - FFN 始终拥有 native gate/shared/routed；
 - Attention 的 FFN slot 是参数无关的远端传输路径；
 - native decoder bounded replay **关闭**（`--no-swa-bounded-replay`）：
-  replay 的 custom op 不能承载跨角色 CAM exchange；
+  #693 当前同步实现未适配 bounded replay，因此关闭；这不代表其他路径也不能适配，
+  若 #697 需要开启，先双方核对再决定由哪个 PR 承载。
 - 权重策略：
   - Attention：attention、启用的 Engram；
   - FFN：gate、`bias_vl`、shared、routed experts；
@@ -77,8 +78,8 @@ FFN:
 
 ## 4. #697 需要补的 Mega 增量
 
-建议在 #693 的 `AFDDeepseekV41DecoderLayer` / `AFDDeepseekV41Model` 上增加
-connector 分支，而不是另起一份 `deepseek_v41.py`。
+建议优先在 #693 的 `AFDDeepseekV41DecoderLayer` / `AFDDeepseekV41Model` 上增加
+connector 分支；是否合并已有文件或另起模块，由合并后的职责和双方核对结果决定。
 
 ### 4.1 Attention shell
 
@@ -105,17 +106,19 @@ connector 分支，而不是另起一份 `deepseek_v41.py`。
 - 复用 `_weight_utils.layer_weight_path` / `filter_role_weights`；
 - Mega 的 `bias_vl` 规则单独加参数，构造和过滤同时改，不能只改过滤；
 - 增加 Mega 构造、权重归属、PCP/DBO/有效行测试；
-- 删除 #697 里重复的 model adapter / weights 文件，避免两套实现。
+- 合并重复的 model adapter / weights 实现，保留 Mega 特有行为；最终是否删除某个文件，
+  由合并后的职责划分决定。
 
-## 5. 不要复用的东西
+## 5. 无需直接复用的旧 Async CAM 实现
 
-旧 Async CAM 的：
+旧 Async CAM 的以下实现**不要求** Mega 直接复用，但也不禁止复用其中适用的代码：
 
 - `get_quantized_expert_weights()` / W4A8/W8A8 extractor；
 - gate-on-A 的 Attention shell / shared experts 分支；
 - Async CAM 专用测试。
 
-这些只作为参考分支存在；Mega 有自己不同的 shell、权重和 state 路径。
+这些只作为参考分支存在；Mega 有自己不同的 shell、权重和 state 路径，具体取舍由
+双方核对后决定。
 
 ## 6. 验证状态
 
@@ -142,20 +145,22 @@ A5 4A4F、Engram on、graph `FULL_DECODE_ONLY`：
 短冒烟通过后，新 HEAD 的回归证据单独记在 `f79caf8e`；全量精度/性能仍归
 `6c9adc29`，不要改称新 HEAD 实测。
 
-## 7. 合入顺序
+## 7. 建议合入与接入顺序（待双方确认）
 
-1. #693 先合入 main（同步基础）；
+1. 建议 #693 先合入 main（同步基础）；
 2. #694 MiniMax 可独立 rebase 后合入，不依赖 #693；
-3. #697 rebase 到 main：
-   - 删除重复 adapter/weights；
+3. #697 rebase 到 main 后：
+   - 合并重复 adapter/weights 实现，保留 Mega 特有行为；
    - 在 #693 的公共 adapter 上加 Mega 分支；
    - 保留自己的 state/ubatch/Mega 权重/PCP 校验/recipe；
 4. A5 Mega 验证仍归 #697 自己的提交。
 
+以上顺序只是建议，最终以双方确认为准。
+
 ## 8. 开放问题
 
 - 原生 V4.1 Attention 构造与 #693 的本地构造存在差异（#693 当前仍是复制 native
-  初始化，不是 `super().__init__`）；Mega 接入时如果发现差异导致问题，先记录，
-  不要在 #697 里顺手重写公共构造。
+  初始化，不是 `super().__init__`）。若 #697 接入需要调整公共构造，双方先核对差异，
+  再确定由哪个 PR 承载；合入前优先识别这些差异，避免后续返工。
 - 数值 parity、长稳定性、eager 性能尚未覆盖。
 - Async CAM 是否以后单独做，取决于产品优先级；当前不在 #693/#697 的交付范围。

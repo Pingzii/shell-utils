@@ -76,6 +76,22 @@ FFN:
 - `get_experts_routing_spec()`；
 - gate-on-A 的 MoE/shared 构造分支。
 
+### 3.1 Engram 只在 Attention 角色
+
+V4.1 的 Engram 注入发生在 decoder layer **输入侧**：native 先做
+`layer.engram(...)` 加法，再调用 `layer(...)` 进入 attention→MoE。因此：
+
+- 4A4F 下，层的起始阶段在 Attention，Engram 表由 Attention 拥有；
+- Attention 把 hidden states 传给 FFN 时，Engram 已经注入完成；
+- FFN 只消费已注入的 hidden，构造 `has_engram=False`，**不加载表、不传
+  `--engram-config`**；
+- 实测 offload 记录为 A=8（2 个 Engram 层 × 4 DP rank）、F=0，三轮
+  （精度 eager/graph、性能 graph）一致。
+
+给 F 加 `--engram-config` 只会让它重复注册整张表（约 94.42 GiB host/层），
+不会改变数值。只有改变并行布局，让 Engram 层起始阶段落到 F，或启用
+`shared_engram`（RDMA 远端表）时，才需要重新评估 F 的配置。
+
 ## 4. #697 需要补的 Mega 增量
 
 建议优先在 #693 的 `AFDDeepseekV41DecoderLayer` / `AFDDeepseekV41Model` 上增加

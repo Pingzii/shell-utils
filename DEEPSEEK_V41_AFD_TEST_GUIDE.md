@@ -88,7 +88,9 @@ npu-smi info | head -20
 从 shell-utils 拉取：
 
 ```bash
-cd /home/s00988495/utils-
+# 换成实际 clone 路径；不一定是 utils-
+export SHELL_UTILS="${SHELL_UTILS:-/home/s00988495}"
+cd "$SHELL_UTILS"
 git pull
 ls -l afd_serve_A.sh afd_serve_F.sh
 ```
@@ -119,20 +121,41 @@ MODEL_PATH=... QUANTIZATION=deepseek_v4_fp8 bash afd_serve_A.sh
 
 ## 3. eager 启动 + curl（B）
 
+先设置脚本目录（按实际 clone 路径；不一定是 `utils-`）：
+
 ```bash
-cd /home/s00988495/utils-
-bash afd_serve_F.sh > f_v41_eager.log 2>&1 &
-# 等 FFN ready（或日志到 connector rendezvous）
-bash afd_serve_A.sh > a_v41_eager.log 2>&1 &
+export SHELL_UTILS="${SHELL_UTILS:-/home/s00988495}"
+ls "$SHELL_UTILS/afd_serve_A.sh" "$SHELL_UTILS/afd_serve_F.sh"
 ```
 
-等 Attention ready 后：
+**F 和 A 要间隔约 8 秒背靠背启动，不要等 F ready 再起 A。**
+AFD connector 有 1801 s 的 client 等待超时，F 侧只等到部分 client 就会退出。
+
+```bash
+cd "$SHELL_UTILS"
+bash afd_serve_F.sh > f_v41_eager.log 2>&1 &
+sleep 8
+ENABLE_ENGRAM=1 bash afd_serve_A.sh > a_v41_eager.log 2>&1 &
+```
+
+只等 Attention ready：
+
+```bash
+for i in $(seq 1 180); do
+  curl -fsS http://127.0.0.1:18000/v1/models >/dev/null 2>&1 && break
+  sleep 10
+done
+```
+
+V4.1 是 reasoning 模型，**不要用 `max_tokens=128` 的 `/v1/completions` 判空**：
+理由 token 会吃满预算，text 返回空串但 HTTP 仍 200。用 chat 接口、`max_tokens>=600`：
 
 ```bash
 curl -sS http://127.0.0.1:18000/v1/models | tee runs/v41_models_eager.json
-curl -sS http://127.0.0.1:18000/v1/completions -H 'Content-Type: application/json' \
-  -d '{"model":"DeepSeek-V4.1-Flash","prompt":"Who are you?","max_tokens":8,"temperature":0}' \
-  | tee runs/v41_curl_eager.json
+curl -sS http://127.0.0.1:18000/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"DeepSeek-V4.1-Flash","messages":[{"role":"user","content":"What is 1+1? Show your reasoning."}],"max_tokens":600,"temperature":0}' \
+  | tee runs/v41_chat_eager.json
 ```
 
 通过条件：
@@ -140,12 +163,13 @@ curl -sS http://127.0.0.1:18000/v1/completions -H 'Content-Type: application/jso
 - 两个角色都通过 registration/config 校验；
 - 没有 `requires a registered AFD model`；
 - 两边 `additional-config` 都显示 `compute_gate_on_attention=false`、`quant_mode=0`；
-- completion 返回 `choices`。
+- chat 返回 200，`choices[0].message.content` 非空（多 token）。
 
 保存：
 
 ```bash
 grep -E 'additional-config|attention role|ffn role' a_v41_eager.log f_v41_eager.log
+grep -i 'engram' a_v41_eager.log f_v41_eager.log
 git rev-parse --short HEAD
 ```
 
@@ -153,28 +177,33 @@ git rev-parse --short HEAD
 
 ## 4. graph 启动 + curl（C）
 
+同样背靠背启动，只等 18000：
+
 ```bash
+cd "$SHELL_UTILS"
 EAGER=0 bash afd_serve_F.sh > f_v41_graph.log 2>&1 &
-# 等 FFN ready
-EAGER=0 bash afd_serve_A.sh > a_v41_graph.log 2>&1 &
+sleep 8
+EAGER=0 ENABLE_ENGRAM=1 bash afd_serve_A.sh > a_v41_graph.log 2>&1 &
 ```
 
 确认启动命令含 `--compilation-config`、不含 `--enforce-eager`；然后：
 
 ```bash
 curl -sS http://127.0.0.1:18000/v1/models
-curl -sS http://127.0.0.1:18000/v1/completions -H 'Content-Type: application/json' \
-  -d '{"model":"DeepSeek-V4.1-Flash","prompt":"Who are you?","max_tokens":8,"temperature":0}'
+curl -sS http://127.0.0.1:18000/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"DeepSeek-V4.1-Flash","messages":[{"role":"user","content":"What is 1+1? Show your reasoning."}],"max_tokens":600,"temperature":0}'
 ```
 
-通过条件：ACL graph capture 成功、completion 200。失败保存 `a_v41_graph.log` / `f_v41_graph.log` 最后 100 行。
+通过条件：`ACL graph replay` 出现（A 侧每 DP rank 一条）、chat 返回 200 且 content 非空。
+失败保存 `a_v41_graph.log` / `f_v41_graph.log` 最后 100 行。
 
 ## 5. 精度（D/E）
 
 使用项目统一 AISBench GSM8K：
 
 ```bash
-SHELL_UTILS=/home/s00988495/utils-
+export SHELL_UTILS="${SHELL_UTILS:-/home/s00988495}"
 bash "$SHELL_UTILS/aisbench_gsm8k.sh" accuracy \
   /mnt/share/weight/DeepSeek-V4.1-Flash \
   DeepSeek-V4.1-Flash 18000 2048

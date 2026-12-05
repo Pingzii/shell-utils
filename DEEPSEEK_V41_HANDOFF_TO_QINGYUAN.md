@@ -151,15 +151,22 @@ A5 4A4F、Engram on、graph `FULL_DECODE_ONLY`：
 
 - CPU：168 passed / 2 skipped，ruff/mypy 通过；
 - CI：DCO + pre-commit 绿；
-- **还缺一次短 eager/graph 多 token 生成回归**：
-  - Hash routing 的 IDs 链路；
-  - Engram on；
-  - 输出符合预期；
-  - A/F 无通信/计算异常；
-  - graph 日志出现 ACL graph replay（不是 native decoder bounded replay）。
+- A5 短回归已通过（clean tree）：
+  - chat `max_tokens=600`：eager 内容 103 字符、13.48 s；graph 内容完全一致、1.21 s；
+  - ACL graph replay：A=4（4 DP rank），F=0；
+  - Engram offload：A=8（2 层 × 4 DP rank），F=0；
+  - 无 missing input_ids、KeyError 或通信错误。
 
-短冒烟通过后，新 HEAD 的回归证据单独记在 `f79caf8e`；全量精度/性能仍归
-`6c9adc29`，不要改称新 HEAD 实测。
+运行注意：
+
+- F/A 要间隔约 8 秒背靠背启动，不要等 F ready 再起 A；AFD connector 有
+  1801 s client 等待超时；
+- V4.1 是 reasoning 模型，判“生成非空”要用 `/v1/chat/completions` 且
+  `max_tokens>=600`；`max_tokens=128` 的 `/v1/completions` 可能返回空 text
+  但 HTTP 仍 200。
+
+新 HEAD 的回归证据归 `f79caf8e`；全量精度/性能仍归 `6c9adc29`，不要改称
+新 HEAD 实测。
 
 ## 7. 建议合入与接入顺序（待双方确认）
 

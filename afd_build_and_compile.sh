@@ -24,6 +24,8 @@
 #   2. proxy 已经在进入容器时自动 source
 #   3. pip / git proxy 已经配置完成
 #   4. 基础镜像已经包含可用的 torch / torch_npu
+#   5. detect_soc.sh 与本脚本位于同一目录；构建时始终探测并导出实际 SOC，
+#      覆盖镜像或调用环境中的 SOC_VERSION。探测失败则停止，不使用默认芯片。
 #
 #
 # 仓库策略：
@@ -225,12 +227,12 @@ LOG="${LOG_DIR}/afd_build_all.log"
 #
 # 里面保存：
 #
-#   上一次成功 build 时对应仓库的 Git HEAD
+#   上一次成功 build 时对应仓库的 Git HEAD 和探测到的 SOC_VERSION
 #
 #
 # 下一次执行：
 #
-#   当前 HEAD == stamp
+#   当前 HEAD、SOC_VERSION 均与 stamp 一致
 #
 #       ↓
 #
@@ -243,7 +245,7 @@ LOG="${LOG_DIR}/afd_build_all.log"
 #
 # 如果：
 #
-#   当前 HEAD != stamp
+#   当前 HEAD 或 SOC_VERSION 与 stamp 不一致（旧 stamp 未记录 SOC 也重编）
 #
 #       ↓
 #
@@ -451,30 +453,19 @@ PY
 #
 # =============================================================================
 
-detect_soc()
-{
-    python3 - <<'PY'
-import re
-import torch
-import torch_npu
+SOC_SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+if [[ ! -f "$SOC_SCRIPT_DIR/detect_soc.sh" ]]; then
+    echo "[ERROR] detect_soc.sh must be next to afd_build_and_compile.sh." >&2
+    exit 1
+fi
 
-name = torch.npu.get_device_name(0)
-
-m = re.match(r"(Ascend\w+)_(\w+)", name)
-
-if m:
-    print((m.group(1) + "_" + m.group(2)).lower())
-else:
-    print("ascend950")
-PY
-}
-
-
-SOC_VERSION="${SOC_VERSION:-$(detect_soc)}"
+# source 在本构建进程中导出 SOC_VERSION，后续 git/pip/编译子进程继承探测值。
+# 不放在命令替换的子 shell 中，也不使用镜像 ENV 作为默认值。
+source "$SOC_SCRIPT_DIR/detect_soc.sh"
 
 
 echo
-echo "[env] SOC_VERSION=$SOC_VERSION"
+echo "[env] SOC_VERSION=$SOC_VERSION (detected and exported)"
 
 
 # =============================================================================
@@ -1041,11 +1032,11 @@ echo
 #
 # 判断：
 #
-#   当前 Git HEAD
+#   当前 Git HEAD + SOC_VERSION
 #
 #       VS
 #
-#   stamp 中保存的 HEAD
+#   stamp 中保存的 HEAD + SOC_VERSION
 #
 # =============================================================================
 
@@ -1078,18 +1069,18 @@ need_build()
 
     local built_head
 
-    built_head="$(
-        cat "$stamp"
-    )"
+    built_head="$(head -n 1 "$stamp")"
+    local built_soc
+    built_soc="$(sed -n 's/^soc=//p' "$stamp")"
 
 
-    # Git HEAD 发生变化。
-    if [[ "$current_head" != "$built_head" ]]; then
+    # 芯片改变或旧 stamp 缺少 SOC 时必须重编，避免修正环境后仍跳过旧产物。
+    if [[ "$current_head" != "$built_head" || "$SOC_VERSION" != "$built_soc" ]]; then
         return 0
     fi
 
 
-    # HEAD 相同：
+    # HEAD 和 SOC 均相同：
     #
     # 已经 build。
     return 1
@@ -1104,10 +1095,11 @@ write_stamp()
 
     # build 成功以后调用。
     #
-    # 保存当前 Git HEAD。
-    git -C "$repo" \
-        rev-parse HEAD \
-        > "$stamp"
+    # 第一行保留 HEAD，第二行记录本次实际编译使用的 SOC。
+    {
+        git -C "$repo" rev-parse HEAD
+        printf 'soc=%s\n' "$SOC_VERSION"
+    } > "$stamp"
 }
 
 

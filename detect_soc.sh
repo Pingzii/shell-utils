@@ -9,6 +9,8 @@
 #   3. 写入环境变量：
 #
 #        SOC_VERSION
+#   每次均重新探测；已有环境值与实际芯片不符时告警并覆盖。
+#   无 NPU、探测失败或名称无法识别时返回失败，不猜测默认 SOC。
 #
 #
 # 示例：
@@ -59,7 +61,7 @@ fi
 # 探测 SOC
 # -----------------------------------------------------------------------------
 
-DETECTED_SOC="$(
+if ! DETECTED_SOC="$(
 python3 - <<'PY'
 import re
 import sys
@@ -78,7 +80,7 @@ try:
         print("ERROR_NO_NPU")
         sys.exit(0)
 
-    name = torch.npu.get_device_name(0)
+    name = torch.npu.get_device_name(0).strip()
 
     # 示例：
     #
@@ -88,21 +90,18 @@ try:
     #
     # ascend950pr_957d
 
-    m = re.match(r"(Ascend\w+)_(\w+)", name)
+    if not re.fullmatch(r"Ascend[A-Za-z0-9]+(?:_[A-Za-z0-9]+)?", name, re.IGNORECASE):
+        raise ValueError(f"Unrecognized Ascend device name: {name!r}")
 
-    if m:
-        soc = (m.group(1) + "_" + m.group(2)).lower()
-    else:
-        # 如果设备名称格式发生变化，
-        # 至少保留原始 device name 的小写形式。
-        soc = name.lower()
-
-    print(soc)
+    print(name.lower())
 
 except Exception as e:
     print(f"ERROR_DETECT:{e}")
 PY
-)"
+)"; then
+    echo "[ERROR] SOC detection process failed; compilation must not continue." >&2
+    return 1 2>/dev/null || exit 1
+fi
 
 
 # -----------------------------------------------------------------------------
@@ -140,6 +139,9 @@ esac
 # 写入当前 shell 环境变量
 # -----------------------------------------------------------------------------
 
+if [[ -n "${SOC_VERSION:-}" && "$SOC_VERSION" != "$DETECTED_SOC" ]]; then
+    echo "[WARN] Replacing SOC_VERSION=$SOC_VERSION from the environment with detected SOC_VERSION=$DETECTED_SOC." >&2
+fi
 export SOC_VERSION="$DETECTED_SOC"
 
 

@@ -335,6 +335,11 @@ mkdir -p \
 
 exec > >(tee -a "$LOG") 2>&1
 
+# 构建进程及其子进程统一关闭 Git / CMake 下载的 TLS 证书校验。
+export CMAKE_TLS_VERIFY=0
+export GIT_SSL_NO_VERIFY=1
+echo "[env] Git / CMake TLS certificate verification disabled"
+
 
 step()
 {

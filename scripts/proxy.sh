@@ -6,7 +6,7 @@
 # 不启用 set -euo pipefail，避免改变调用者的 Shell 行为。
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-    echo '请使用：source ./proxy.sh' >&2
+    printf '请使用：source %q\n' "${BASH_SOURCE[0]}" >&2
     exit 2
 fi
 

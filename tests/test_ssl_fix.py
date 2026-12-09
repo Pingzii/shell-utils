@@ -13,7 +13,7 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = (ROOT / "afd_ssl_fix.sh").read_text(encoding="utf-8")
+SOURCE = (ROOT / "scripts" / "afd_ssl_fix.sh").read_text(encoding="utf-8")
 PROGRAM = SOURCE.split("<<'PY'\n", 1)[1].rsplit("\nPY\n", 1)[0]
 
 
@@ -173,7 +173,7 @@ class SslRepairTests(unittest.TestCase):
         with mock.patch("shutil.which", return_value="docker"), \
              mock.patch.dict(self.ns, docker_call=docker_call, run=run), \
              contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(self.ns["host"](args, ROOT / "afd_ssl_fix.sh"), 0)
+            self.assertEqual(self.ns["host"](args, ROOT / "scripts" / "afd_ssl_fix.sh"), 0)
         self.assertTrue(any("{{.Image}}" in call for call in calls))
         self.assertFalse(any("{{.Config.Image}}" in call for call in calls))
         donor = next(call for call in calls if call[0] == "run")

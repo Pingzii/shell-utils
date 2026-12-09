@@ -85,14 +85,14 @@ npu-smi info | head -20
 
 ## 2. 启动脚本
 
-从 shell-utils 拉取：
+从 shell-utils 拉取。`SHELL_UTILS` 指向仓库根目录，脚本位于其 `scripts/` 子目录：
 
 ```bash
 # 换成实际 clone 路径；不一定是 utils-
 export SHELL_UTILS="${SHELL_UTILS:-/home/s00988495}"
 cd "$SHELL_UTILS"
 git pull
-ls -l afd_serve_A.sh afd_serve_F.sh
+ls -l scripts/afd_serve_A.sh scripts/afd_serve_F.sh
 ```
 
 默认值：
@@ -115,8 +115,8 @@ decoder layer 输入侧，A 已把注入后的 hidden states 传给 F，F 只做
 如 checkpoint 不是该路径或量化格式不同，用环境变量覆盖，不要改脚本：
 
 ```bash
-MODEL_PATH=... QUANTIZATION=ascend bash afd_serve_F.sh
-MODEL_PATH=... QUANTIZATION=deepseek_v4_fp8 bash afd_serve_A.sh
+MODEL_PATH=... QUANTIZATION=ascend bash scripts/afd_serve_F.sh
+MODEL_PATH=... QUANTIZATION=deepseek_v4_fp8 bash scripts/afd_serve_A.sh
 ```
 
 ## 3. eager 启动 + curl（B）
@@ -125,7 +125,7 @@ MODEL_PATH=... QUANTIZATION=deepseek_v4_fp8 bash afd_serve_A.sh
 
 ```bash
 export SHELL_UTILS="${SHELL_UTILS:-/home/s00988495}"
-ls "$SHELL_UTILS/afd_serve_A.sh" "$SHELL_UTILS/afd_serve_F.sh"
+ls "$SHELL_UTILS/scripts/afd_serve_A.sh" "$SHELL_UTILS/scripts/afd_serve_F.sh"
 ```
 
 **F 和 A 要间隔约 8 秒背靠背启动，不要等 F ready 再起 A。**
@@ -133,9 +133,9 @@ AFD connector 有 1801 s 的 client 等待超时，F 侧只等到部分 client �
 
 ```bash
 cd "$SHELL_UTILS"
-bash afd_serve_F.sh > f_v41_eager.log 2>&1 &
+bash scripts/afd_serve_F.sh > f_v41_eager.log 2>&1 &
 sleep 8
-ENABLE_ENGRAM=1 bash afd_serve_A.sh > a_v41_eager.log 2>&1 &
+ENABLE_ENGRAM=1 bash scripts/afd_serve_A.sh > a_v41_eager.log 2>&1 &
 ```
 
 只等 Attention ready：
@@ -181,9 +181,9 @@ git rev-parse --short HEAD
 
 ```bash
 cd "$SHELL_UTILS"
-EAGER=0 bash afd_serve_F.sh > f_v41_graph.log 2>&1 &
+EAGER=0 bash scripts/afd_serve_F.sh > f_v41_graph.log 2>&1 &
 sleep 8
-EAGER=0 ENABLE_ENGRAM=1 bash afd_serve_A.sh > a_v41_graph.log 2>&1 &
+EAGER=0 ENABLE_ENGRAM=1 bash scripts/afd_serve_A.sh > a_v41_graph.log 2>&1 &
 ```
 
 确认启动命令含 `--compilation-config`、不含 `--enforce-eager`；然后：
@@ -204,7 +204,7 @@ curl -sS http://127.0.0.1:18000/v1/chat/completions \
 
 ```bash
 export SHELL_UTILS="${SHELL_UTILS:-/home/s00988495}"
-bash "$SHELL_UTILS/aisbench_gsm8k.sh" accuracy \
+bash "$SHELL_UTILS/scripts/aisbench_gsm8k.sh" accuracy \
   /mnt/share/weight/DeepSeek-V4.1-Flash \
   DeepSeek-V4.1-Flash 18000 2048
 ```
@@ -223,7 +223,7 @@ graph 服务下、profiler 关闭：
 ```bash
 unset AFD_NPU_ATTENTION_PROFILER_ENABLE AFD_NPU_FFN_PROFILER_ENABLE
 
-bash "$SHELL_UTILS/aisbench_synthetic_gen.sh" \
+bash "$SHELL_UTILS/scripts/aisbench_synthetic_gen.sh" \
   /mnt/share/weight/DeepSeek-V4.1-Flash \
   DeepSeek-V4.1-Flash 18000 8192 32 128 128
 ```

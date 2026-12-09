@@ -1,11 +1,11 @@
 # 内置 GSM8K 数据集
 
-`gsm8k.zip` 是从用户指定的 OpenCompass 数据源下载的原始压缩包，不重新打包。
+`datasets/gsm8k.zip` 是从用户指定的 OpenCompass 数据源下载的原始压缩包，不重新打包。
 
 - 原始地址：http://opencompass.oss-cn-shanghai.aliyuncs.com/datasets/data/gsm8k.zip
 - 下载使用的 HTTPS 地址：https://opencompass.oss-cn-shanghai.aliyuncs.com/datasets/data/gsm8k.zip
 - 原始 GSM8K 项目：https://github.com/openai/grade-school-math
-- 原项目 MIT 许可见 `GSM8K.LICENSE`。
+- 原项目 MIT 许可见 [`datasets/GSM8K.LICENSE`](../datasets/GSM8K.LICENSE)。
 - 包大小：3,409,276 字节。
 - SHA256：`5e90449bd5ed9c728dd32fc0c36a21c2cb02fd1fe38cb00fcf5672fcf3dc9378`。
 
@@ -16,7 +16,7 @@
 | train_socratic.jsonl | 7473 |
 | test_socratic.jsonl | 1319 |
 
-`gsm8k.manifest.json` 记录原包及四个文件的大小、行数和 SHA256，部署前全部校验。
+[`datasets/gsm8k.manifest.json`](../datasets/gsm8k.manifest.json) 记录原包及四个文件的大小、行数和 SHA256，部署前全部校验。
 部署只读取清单中的四个 JSONL，不直接 extractall；MIT 许可一并复制到目标 LICENSE。
 
 ## 自动部署
@@ -30,12 +30,12 @@
 
 ```bash
 # 安装 AISBench 后也可单独补齐
-bash install_gsm8k.sh --required
+bash scripts/install_gsm8k.sh --required
 
 # 明确指定 editable 包目录
-bash install_gsm8k.sh --package-dir /vllm-workspace/vllm-ascend/benchmark/ais_bench --required
+bash scripts/install_gsm8k.sh --package-dir /vllm-workspace/vllm-ascend/benchmark/ais_bench --required
 ```
 
 五个目标文件（四个 JSONL 和 LICENSE）全部一致时跳过复制。已有不同文件先备份到目标目录的 `.shell-utils-backups/<时间_编号>/` 再替换，保留用户的其他文件。
 内置包损坏、校验失败或包目录无效时停止，不回退到公网下载。
-请同步完整仓库；单独复制脚本时也要同时带上 install_gsm8k.sh 和本目录资源。
+请同步完整仓库：脚本位于 `scripts/`，数据资源位于同级 `datasets/`。`create_container.sh` 会同步所需资源到容器共享目录；该运行目录的平铺形式也受支持。

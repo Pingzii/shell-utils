@@ -40,10 +40,10 @@ class NPU:
 npu = NPU()
 ''', encoding="utf-8")
         (self.work / "torch_npu.py").write_text('import os\nif os.environ.get("SOC_TEST_IMPORT_FAIL") == "1":\n    raise ImportError("missing torch_npu")\n', encoding="utf-8")
-        shutil.copyfile(ROOT / "detect_soc.sh", self.work / "detect_soc.sh")
+        shutil.copyfile(ROOT / "scripts" / "detect_soc.sh", self.work / "detect_soc.sh")
         # Execute the exact SOC stage from the build script, followed by a
         # stand-in compiler process that observes only inherited environment.
-        source = (ROOT / "afd_build_and_compile.sh").read_text(encoding="utf-8")
+        source = (ROOT / "scripts" / "afd_build_and_compile.sh").read_text(encoding="utf-8")
         block = source[source.index("SOC_SCRIPT_DIR="):source.index("# 8. Clone vLLM")]
         self.stage = self.work / "soc-stage.sh"
         self.stage.write_text("set -euo pipefail\n" + block + '''
@@ -98,7 +98,7 @@ touch compiler-ran
         self.assertFalse((self.work / "compiler-ran").exists())
 
     def test_soc_stamp_invalidates_legacy_or_other_chip_builds(self):
-        source = (ROOT / "afd_build_and_compile.sh").read_text(encoding="utf-8")
+        source = (ROOT / "scripts" / "afd_build_and_compile.sh").read_text(encoding="utf-8")
         functions = "\n".join(re.search(r"^" + name + r"\(\)\n\{.*?^\}", source, re.M | re.S).group(0) for name in ("need_build", "write_stamp"))
         code = functions + '''
 set -euo pipefail

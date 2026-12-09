@@ -18,7 +18,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 BASH = os.environ.get("BASH_FOR_TEST") or shutil.which("bash")
-SCANNER = (ROOT / "afd_preflight.sh").read_text(encoding="utf-8")
+SCANNER = (ROOT / "scripts" / "afd_preflight.sh").read_text(encoding="utf-8")
 PROGRAM = SCANNER.split("<<'PY' || scan_status=$?\n", 1)[1].split("\nPY\n", 1)[0]
 
 
@@ -176,7 +176,7 @@ class BuildGateTests(unittest.TestCase):
             target.mkdir(parents=True)
             (target / "keep.patch").write_text("do not remove", encoding="utf-8")
         self.script = self.work / "afd_build_and_compile.sh"
-        shutil.copyfile(ROOT / "afd_build_and_compile.sh", self.script)
+        shutil.copyfile(ROOT / "scripts" / "afd_build_and_compile.sh", self.script)
         self.shim_dir = self.work / "bin"
         self.shim_dir.mkdir()
         python = shlex.quote(sys.executable.replace("\\", "/"))
@@ -226,7 +226,7 @@ class BuildGateTests(unittest.TestCase):
     def test_scanner_rejects_missing_values_and_invalid_timeout(self):
         for args in (["--json"], ["--container"], ["--python"], ["--timeout", "0"], ["--timeout", "999"]):
             with self.subTest(args=args):
-                result = subprocess.run([BASH, str(ROOT / "afd_preflight.sh"), *args],
+                result = subprocess.run([BASH, str(ROOT / "scripts" / "afd_preflight.sh"), *args],
                                         text=True, encoding="utf-8", capture_output=True, timeout=10)
                 self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
 

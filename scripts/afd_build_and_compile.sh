@@ -370,7 +370,7 @@ if [[ "$PREFLIGHT_ONLY" -eq 0 ]]; then
     echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
     echo "!!! 重要：首次使用必须运行："
     echo "!!!"
-    echo "!!!   bash afd_build_and_compile.sh --force"
+    echo "!!!   bash $0 --force"
     echo "!!!"
     echo "!!! 不带 --force 只适用于当前容器已经完整构建成功后的重复执行。"
     echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
@@ -381,7 +381,7 @@ if [[ "$PREFLIGHT_ONLY" -eq 0 ]]; then
     else
         echo "[WARN] 当前未使用 --force。"
         echo "[WARN] 如果这是首次使用，请立即停止并改用："
-        echo "[WARN] bash afd_build_and_compile.sh --force"
+        echo "[WARN] bash $0 --force"
     fi
 fi
 

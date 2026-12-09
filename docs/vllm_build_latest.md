@@ -1,8 +1,10 @@
 # 构建最新 vLLM / vLLM-Ascend
 
+以下命令从仓库根目录执行。
+
 ```bash
 git pull --ff-only
-bash vllm_build_latest.sh
+bash scripts/vllm_build_latest.sh
 ```
 
 在已配置 CANN、代理、torch 和 torch_npu 的 Ascend 容器中运行。
@@ -34,14 +36,14 @@ bash vllm_build_latest.sh
 
 ```bash
 # 自定义源码目录和编译并行度
-BUILD_ROOT=/home/s00988495/AFD-latest MAX_JOBS=16 bash vllm_build_latest.sh
+BUILD_ROOT=/home/s00988495/AFD-latest MAX_JOBS=16 bash scripts/vllm_build_latest.sh
 
 # 无法自动识别芯片时，以实际硬件型号为准
-SOC_VERSION=ascend950pr_9589 bash vllm_build_latest.sh
+SOC_VERSION=ascend950pr_9589 bash scripts/vllm_build_latest.sh
 
 # 仅 OpenSSL 冲突机器需要；普通机器不设置该变量
 OPENSSL35_PATH=/home/miniconda3/pkgs/openssl-3.5.7-h39c9139_0/lib \
-  bash vllm_build_latest.sh
+  bash scripts/vllm_build_latest.sh
 ```
 
 OpenSSL 选项让 Python 使用指定库、让通过 PATH 调用的 Git（包括构建子进程）使用系统库，

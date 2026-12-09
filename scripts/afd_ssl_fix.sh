@@ -191,7 +191,7 @@ def plan(state, explicit, failures=None, network_tools=None):
             raise RepairError(
                 f"{name} 未找到可用 SSL 环境。已尝试 {len(directories)} 套库。"
                 "容器内可设置 OPENSSL35_PATH 或 --candidate-dir；缺少兼容库且无 Docker 时，"
-                f"请在宿主机执行 bash afd_ssl_fix.sh apply -c <容器> --state-dir {shlex.quote(str(state))} 从原镜像准备库。"
+                f"请在宿主机执行 bash scripts/afd_ssl_fix.sh apply -c <容器> --state-dir {shlex.quote(str(state))} 从原镜像准备库。"
             )
     return real, selected, base
 

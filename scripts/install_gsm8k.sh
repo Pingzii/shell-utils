@@ -5,7 +5,12 @@
 set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PYTHON="${PYTHON:-python3}"
-"$PYTHON" - "$SCRIPT_DIR/datasets" "$@" <<'PY'
+# 仓库布局：scripts/ 与 datasets/ 同级；容器共享目录仍兼容脚本与 datasets/ 平铺。
+DATA_DIR="$SCRIPT_DIR/../datasets"
+if [[ -f "$SCRIPT_DIR/datasets/gsm8k.manifest.json" ]]; then
+    DATA_DIR="$SCRIPT_DIR/datasets"
+fi
+"$PYTHON" - "$DATA_DIR" "$@" <<'PY'
 import argparse
 from datetime import datetime, timezone
 import hashlib

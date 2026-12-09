@@ -1,9 +1,9 @@
 # 绿区 Claude Agent：运行 Serve 示例
 
-本文档假设已经执行过：
+本文档中的部署命令从 shell-utils 仓库根目录执行。假设已经执行过：
 
 ```bash
-bash deploy_green_zone_agent.sh
+bash scripts/deploy_green_zone_agent.sh
 ```
 
 部署脚本只负责安装 Claude Code、准备 inference-toolkit、注册 skills 和运行自检，
@@ -138,7 +138,7 @@ ls -l /root/.claude/skills
 
 ```bash
 cd /home/s00988495/tools/utils-
-bash deploy_green_zone_agent.sh
+bash scripts/deploy_green_zone_agent.sh
 ```
 
 ### env.yaml 不完整

@@ -701,8 +701,15 @@ fi
 
 # 同步离线 GSM8K 资源到 /home 的共享目录，供复制后的容器初始化脚本使用。
 RESOURCE_SOURCE_DIR="$(dirname -- "$CURRENT_SCRIPT")"
-for resource in install_gsm8k.sh datasets/gsm8k.zip datasets/gsm8k.manifest.json datasets/GSM8K.LICENSE datasets/README.md; do
-    resource_source="$RESOURCE_SOURCE_DIR/$resource"
+DATA_SOURCE_DIR="$RESOURCE_SOURCE_DIR/../datasets"
+if [[ -f "$RESOURCE_SOURCE_DIR/datasets/gsm8k.manifest.json" ]]; then
+    DATA_SOURCE_DIR="$RESOURCE_SOURCE_DIR/datasets"
+fi
+for resource in install_gsm8k.sh datasets/gsm8k.zip datasets/gsm8k.manifest.json datasets/GSM8K.LICENSE; do
+    case "$resource" in
+        datasets/*) resource_source="$DATA_SOURCE_DIR/${resource#datasets/}" ;;
+        *) resource_source="$RESOURCE_SOURCE_DIR/$resource" ;;
+    esac
     resource_target="$USER_HOME/$resource"
     if [[ ! -f "$resource_source" ]]; then
         echo "[ERROR] 缺少内置 GSM8K 资源：$resource_source；请同步完整 shell-utils 仓库。" >&2

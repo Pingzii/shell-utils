@@ -16,7 +16,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BASH = os.environ.get("BASH_FOR_TEST") or shutil.which("bash")
-SOURCE = (ROOT / "install_gsm8k.sh").read_text(encoding="utf-8")
+SOURCE = (ROOT / "scripts" / "install_gsm8k.sh").read_text(encoding="utf-8")
 PROGRAM = SOURCE.split("<<'PY'\n", 1)[1].rsplit("\nPY\n", 1)[0]
 
 
@@ -166,7 +166,7 @@ class DeploymentHookTests(unittest.TestCase):
                        BASHRC_FILE=str(bashrc), GSM_TEST_PIP_SHOW=f"Location: {ordinary.parent}\nEditable project location: {editable.parent}\n",
                        PATH=str(Path(BASH).parent) + os.pathsep + os.environ["PATH"])
             env.pop("AISBENCH_PACKAGE_DIR", None)
-            result = subprocess.run([BASH, (ROOT / "update_container_bashrc.sh").as_posix()],
+            result = subprocess.run([BASH, (ROOT / "scripts" / "update_container_bashrc.sh").as_posix()],
                                     env=env, text=True, encoding="utf-8", capture_output=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(len((editable / "datasets/gsm8k/test.jsonl").read_bytes().splitlines()), 1319)
@@ -175,12 +175,12 @@ class DeploymentHookTests(unittest.TestCase):
             self.assertIn(str(editable), bashrc.read_text(encoding="utf-8"))
 
     def test_container_resource_copy_includes_archive_helper_and_metadata(self):
-        source = (ROOT / "create_container.sh").read_text(encoding="utf-8")
+        source = (ROOT / "scripts" / "create_container.sh").read_text(encoding="utf-8")
         start = source.index("# 同步离线 GSM8K 资源到 /home")
         end = source.index("# =============================================================================", start)
         block = source[start:end]
         with tempfile.TemporaryDirectory(prefix="gsm shared home ") as directory:
-            env = dict(os.environ, CURRENT_SCRIPT=(ROOT / "create_container.sh").as_posix(), USER_HOME=Path(directory).as_posix())
+            env = dict(os.environ, CURRENT_SCRIPT=(ROOT / "scripts" / "create_container.sh").as_posix(), USER_HOME=Path(directory).as_posix())
             result = subprocess.run([BASH, "-c", "set -euo pipefail\n" + block], env=env,
                                     text=True, encoding="utf-8", capture_output=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -188,11 +188,35 @@ class DeploymentHookTests(unittest.TestCase):
             self.assertEqual((target / "datasets/gsm8k.zip").read_bytes(), (ROOT / "datasets/gsm8k.zip").read_bytes())
             self.assertTrue((target / "install_gsm8k.sh").is_file())
             self.assertTrue((target / "datasets/gsm8k.manifest.json").is_file())
+            # 复制到容器共享目录后的平铺脚本，也必须能自动找到同级 datasets/。
+            package = target / "fixture-aisbench"
+            package.mkdir()
+            install_env = dict(env, PYTHON=sys.executable.replace("\\", "/"), PYTHONUTF8="1")
+            install = subprocess.run([BASH, (target / "install_gsm8k.sh").as_posix(),
+                                      "--required", "--package-dir", package.as_posix()],
+                                     env=install_env, text=True, encoding="utf-8",
+                                     capture_output=True, timeout=30)
+            self.assertEqual(install.returncode, 0, install.stdout + install.stderr)
+            self.assertEqual(len((package / "datasets/gsm8k/test.jsonl").read_bytes().splitlines()), 1319)
             # 已同步目录内重复执行时，-ef 判断避免 cp 同一个文件报错。
             env["CURRENT_SCRIPT"] = (target / "create-container.sh").as_posix()
             result = subprocess.run([BASH, "-c", "set -euo pipefail\n" + block], env=env,
                                     text=True, encoding="utf-8", capture_output=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
+    def test_installer_runs_from_outside_the_repository(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            package = work / "ais_bench"
+            package.mkdir()
+            env = dict(os.environ, PYTHON=sys.executable.replace("\\", "/"), PYTHONUTF8="1")
+            result = subprocess.run([BASH, (ROOT / "scripts/install_gsm8k.sh").as_posix(),
+                                     "--required", "--package-dir", package.as_posix()],
+                                    env=env, cwd=work, text=True, encoding="utf-8",
+                                    capture_output=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(len((package / "datasets/gsm8k/test.jsonl").read_bytes().splitlines()), 1319)
 
 
 if __name__ == "__main__":

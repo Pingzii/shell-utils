@@ -3,7 +3,7 @@
 仓库目录：
 
 ```text
-scripts/    Shell 脚本
+scripts/    Shell 脚本及辅助工具
 docs/       使用说明与运行指南
 datasets/   GSM8K 原始压缩包、校验清单和许可
 tests/      无硬件回归测试
@@ -38,7 +38,7 @@ python3 -m unittest discover -s tests -v
 ## 专题文档
 
 - [SSL 扫描与自动修复](afd_preflight.md)
-- [内置 GSM8K 部署](gsm8k.md)
+- [GSM8K 部署、测试与模型自动发现](gsm8k.md)
 - [最新 vLLM / vLLM-Ascend 构建](vllm_build_latest.md)
 - [DeepSeek-V4.1 AFD 验证指南](DEEPSEEK_V41_AFD_TEST_GUIDE.md)
 - [DeepSeek-V4.1 交接说明](DEEPSEEK_V41_HANDOFF_TO_QINGYUAN.md)

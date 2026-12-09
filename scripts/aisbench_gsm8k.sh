@@ -1,41 +1,92 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 精度测试：
-# bash aisbench_gsm8k.sh accuracy /data/weights/Qwen3-32B Qwen 8000
-#
-# 性能测试：
-# bash aisbench_gsm8k.sh perf /data/weights/Qwen3-32B Qwen 8000
-# 可选第五参数为 max_out_len（默认保留 32768）；batch_size 固定 128。
-# bash aisbench_gsm8k.sh perf /data/weights/Qwen3-32B Qwen 8000 512
-# accuracy: ignore_eos=False，输出需足够长以得到最终答案；perf: ignore_eos=True。
-# 自动将 ais / ais_vllm_api 跳转别名写入当前用户 ~/.bashrc；source ~/.bashrc 后生效。
+# 默认精度测试，自动探测服务模型名和权重路径：
+#   bash scripts/aisbench_gsm8k.sh accuracy 18000
+#   bash scripts/aisbench_gsm8k.sh accuracy --port 18000
+# 省略端口时仅在发现唯一服务后继续；多个服务/模型须用 --port / --model 选择。
+# 配置固定使用 vllm_api_general_chat.py，默认 max_out_len=2048、batch_size=128、
+# ignore_eos=False；accuracy 和 perf 均允许模型正常 EOS。
+# 兼容旧位置参数：accuracy|perf 模型路径 模型名 端口 [输出长度]。
 
-MODE="${1:-}"
-MODEL_PATH="${2:-}"
-MODEL_NAME="${3:-}"
-HOST_PORT="${4:-}"
-MAX_OUT_LEN="${5:-32768}"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+MODE=accuracy
+HOST_IP="${HOST_IP:-127.0.0.1}"
+HOST_PORT=""
+MODEL_PATH=""
+MODEL_NAME=""
+MAX_OUT_LEN="${MAX_OUT_LEN:-2048}"
+PREPARE_ONLY=0
 PYTHON="${PYTHON:-python3}"
 BENCHMARK_DIR="${BENCHMARK_DIR:-$PWD/benchmark}"
-# cd 到模型配置目录后，结果仍写回调用脚本时所在目录，不写入 site-packages。
-WORK_DIR="${AISBENCH_WORK_DIR:-$PWD/outputs/gsm8k_${MODE}_$(date +%Y%m%d_%H%M%S)_$$}"
 
-if [[ "$MODE" != "accuracy" && "$MODE" != "perf" ]] \
-    || [[ -z "$MODEL_PATH" || -z "$MODEL_NAME" || -z "$HOST_PORT" ]] \
-    || [[ $# -gt 5 ]]; then
-    echo "用法：bash $0 accuracy|perf 模型路径 模型名 端口 [输出长度，默认32768]" >&2
-    exit 2
+usage() {
+    echo "用法：bash $0 [accuracy|perf] [端口] [--host HOST] [--port PORT] [--model NAME] [--model-path DIR] [--max-out-len N] [--prepare-only]"
+    echo "兼容：bash $0 accuracy|perf 模型路径 模型名 端口 [输出长度]"
+}
+need_value() {
+    if [[ $# -lt 2 || -z "$2" || "$2" == --* ]]; then
+        echo "[ERROR] $1 缺少参数值。" >&2
+        exit 2
+    fi
+}
+if [[ "${1:-}" == accuracy || "${1:-}" == perf ]]; then MODE="$1"; shift; fi
+if [[ $# -gt 0 && "$1" != --* && "$1" != -h ]]; then
+    if [[ "$1" =~ ^[0-9]+$ ]]; then
+        HOST_PORT="$1"; shift
+    elif [[ $# -ge 3 && "$2" != --* && "$3" != --* ]]; then
+        MODEL_PATH="$1"; MODEL_NAME="$2"; HOST_PORT="$3"; shift 3
+        if [[ $# -gt 0 && "$1" != --* ]]; then MAX_OUT_LEN="$1"; shift; fi
+    else
+        usage >&2; exit 2
+    fi
 fi
-if [[ ! "$HOST_PORT" =~ ^[0-9]{1,5}$ ]] || (( 10#$HOST_PORT < 1 || 10#$HOST_PORT > 65535 )); then
-    echo '[ERROR] 端口必须是 1～65535。' >&2
-    exit 2
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --host) need_value "$@"; HOST_IP="$2"; shift 2 ;;
+        --port) need_value "$@"; HOST_PORT="$2"; shift 2 ;;
+        --model) need_value "$@"; MODEL_NAME="$2"; shift 2 ;;
+        --model-path) need_value "$@"; MODEL_PATH="$2"; shift 2 ;;
+        --max-out-len) need_value "$@"; MAX_OUT_LEN="$2"; shift 2 ;;
+        --prepare-only) PREPARE_ONLY=1; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) echo "[ERROR] 未知参数：$1" >&2; usage >&2; exit 2 ;;
+    esac
+done
+if [[ -n "$HOST_PORT" ]]; then
+    if [[ ! "$HOST_PORT" =~ ^[0-9]{1,5}$ ]] || (( 10#$HOST_PORT < 1 || 10#$HOST_PORT > 65535 )); then
+        echo '[ERROR] 端口必须是 1～65535。' >&2
+        exit 2
+    fi
+    HOST_PORT=$((10#$HOST_PORT))
 fi
 if [[ ! "$MAX_OUT_LEN" =~ ^[1-9][0-9]*$ ]]; then
     echo '[ERROR] 输出长度必须是正整数。' >&2
     exit 2
 fi
-HOST_PORT=$((10#$HOST_PORT))
+command -v "$PYTHON" >/dev/null 2>&1 || { echo "[ERROR] 未找到 $PYTHON" >&2; exit 1; }
+
+# 先发现实际服务，再安装/改写 AISBench；不沿用可能过期的配置模型名。
+DISCOVERY_ARGS=(--host "$HOST_IP")
+[[ -z "$HOST_PORT" ]] || DISCOVERY_ARGS+=(--port "$HOST_PORT")
+[[ -z "$MODEL_NAME" ]] || DISCOVERY_ARGS+=(--model "$MODEL_NAME")
+[[ -z "$MODEL_PATH" ]] || DISCOVERY_ARGS+=(--model-path "$MODEL_PATH")
+SERVICE_INFO="$("$PYTHON" "$SCRIPT_DIR/discover_vllm_model.py" "${DISCOVERY_ARGS[@]}")"
+MODEL_FIELDS="$("$PYTHON" -c '
+import json, sys
+data = json.load(sys.stdin)
+keys = ("host", "port", "model_path", "model_name", "path_source")
+sys.stdout.buffer.write(("\n".join(str(data[key]) for key in keys) + "\n").encode("utf-8"))
+' <<< "$SERVICE_INFO")"
+mapfile -t RESOLVED <<< "$MODEL_FIELDS"
+HOST_IP="${RESOLVED[0]}"
+HOST_PORT="${RESOLVED[1]}"
+MODEL_PATH="${RESOLVED[2]}"
+MODEL_NAME="${RESOLVED[3]}"
+echo "[AISBench] 服务：http://$HOST_IP:$HOST_PORT"
+echo "[AISBench] 模型名：$MODEL_NAME（GET /v1/models）"
+echo "[AISBench] 权重/Tokenizer 目录：$MODEL_PATH（${RESOLVED[4]}）"
+WORK_DIR="${AISBENCH_WORK_DIR:-$PWD/outputs/gsm8k_${MODE}_$(date +%Y%m%d_%H%M%S)_$$}"
 
 # 查询当前 Python 环境对应的 pip，包的发行名与 import 名 ais_bench 不同。
 if "$PYTHON" -m pip show ais_bench_benchmark >/dev/null 2>&1; then
@@ -87,9 +138,8 @@ except RuntimeError as exc:
 PY
 )"
 CONFIG_DIR="$PACKAGE_DIR/benchmark/configs/models/vllm_api"
-CONFIG_PATH="$CONFIG_DIR/vllm_api_stream_chat.py"
+CONFIG_PATH="$CONFIG_DIR/vllm_api_general_chat.py"
 GSM8K_DIR="$PACKAGE_DIR/datasets/gsm8k"
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 if [[ ! -f "$CONFIG_PATH" ]]; then
     echo "[ERROR] 当前安装中未找到模型配置：$CONFIG_PATH" >&2
     exit 1
@@ -132,6 +182,7 @@ PY
 
 mkdir -p "$WORK_DIR"
 WORK_DIR="$(cd "$WORK_DIR" && pwd -P)"
+printf '%s\n' "$SERVICE_INFO" > "$WORK_DIR/service_info.json"
 cd "$CONFIG_DIR"
 echo "[AISBench] 当前目录：$PWD"
 echo "[AISBench] 使用配置：$CONFIG_PATH"
@@ -145,17 +196,20 @@ echo '[WARN] 这是当前安装的共享模型配置，请勿并行运行其他�
 bash "$SCRIPT_DIR/install_gsm8k.sh" --required --package-dir "$PACKAGE_DIR"
 
 # 只更新测试关键字段，保留实际安装版本的 imports、模型类型及其他配置。
-# 精度允许正常 EOS；性能忽略 EOS，避免提前结束影响固定输出长度测试。
-"$PYTHON" - "$CONFIG_PATH" "$MODEL_PATH" "$MODEL_NAME" "$HOST_PORT" "$MAX_OUT_LEN" "$MODE" <<'PY'
+# 按 GSM8K 测试口径保留正常 EOS；accuracy / perf 都使用 ignore_eos=False。
+"$PYTHON" - "$CONFIG_PATH" "$MODEL_PATH" "$MODEL_NAME" "$HOST_IP" "$HOST_PORT" "$MAX_OUT_LEN" <<'PY'
 import ast
 from datetime import datetime
+import os
 import pathlib
+import tempfile
 import shutil
 import sys
 
-config_path, model_path, model_name, host_port, output_len, mode = sys.argv[1:]
+config_path, model_path, model_name, host_ip, host_port, output_len = sys.argv[1:]
 config_path = pathlib.Path(config_path)
 source = config_path.read_bytes()
+original = source
 tree = ast.parse(source)
 assignments = [
     node for node in tree.body
@@ -177,27 +231,31 @@ def fields(node):
         return {key.value: value for key, value in zip(node.keys, node.values)}
     raise SystemExit("[ERROR] 配置不是直接的 dict(...) 或 {...}，停止修改")
 
-def set_field(node, key, value):
+def set_field(node, key, value, expression=False):
+    rendered = value if expression else repr(value)
     existing = fields(node).get(key)
     if existing is not None:
         start = offsets[existing.lineno - 1] + existing.col_offset
         end = offsets[existing.end_lineno - 1] + existing.end_col_offset
-        edits.append((start, end, repr(value).encode("utf-8")))
+        edits.append((start, end, rendered.encode("utf-8")))
     else:
         start = offsets[node.lineno - 1] + node.col_offset
         if isinstance(node, ast.Dict):
             position = start + 1
-            addition = f"{key!r}: {value!r}, "
+            addition = f"{key!r}: {rendered}, "
         else:
             position = source.index(b"(", start) + 1
-            addition = f"{key}={value!r}, "
+            addition = f"{key}={rendered}, "
         edits.append((position, position, addition.encode("utf-8")))
 
-updates = dict(path=model_path, model=model_name, host_port=int(host_port), max_out_len=int(output_len), batch_size=128)
+updates = dict(path=model_path, model=model_name, host_ip=host_ip, host_port=int(host_port),
+               max_out_len=int(output_len), batch_size=128, stream=False, url="")
 for key, value in updates.items():
     set_field(model_node, key, value)
+if os.environ.get("OPENAI_API_KEY"):
+    set_field(model_node, "api_key", "__import__('os').environ.get('OPENAI_API_KEY', '')", expression=True)
 generation = fields(model_node).get("generation_kwargs")
-ignore_eos = mode == "perf"
+ignore_eos = False
 if generation is None:
     set_field(model_node, "generation_kwargs", {"ignore_eos": ignore_eos})
 else:
@@ -205,10 +263,22 @@ else:
 for start, end, replacement in sorted(edits, key=lambda edit: (edit[0], edit[1]), reverse=True):
     source = source[:start] + replacement + source[end:]
 compile(source, str(config_path), "exec")
-backup = config_path.with_name(config_path.name + ".bak." + datetime.now().strftime("%Y%m%d_%H%M%S_%f"))
-shutil.copy2(config_path, backup)
-config_path.write_bytes(source)
-print("[AISBench] 原模型配置备份：", backup)
+if source != original:
+    backup = config_path.with_name(config_path.name + ".bak." + datetime.now().strftime("%Y%m%d_%H%M%S_%f"))
+    shutil.copy2(config_path, backup)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=config_path.parent, prefix=".gsm8k-config-", delete=False) as target:
+            temporary = pathlib.Path(target.name)
+            target.write(source)
+        os.chmod(temporary, config_path.stat().st_mode & 0o777)
+        os.replace(temporary, config_path)
+    finally:
+        if temporary is not None and temporary.exists():
+            temporary.unlink()
+    print("[AISBench] 原模型配置备份：", backup)
+else:
+    print("[AISBench] 模型配置已一致，无需重复修改")
 print("[AISBench] 已确认配置：", updates, "ignore_eos=", ignore_eos)
 PY
 
@@ -219,12 +289,12 @@ if [[ "$MODE" == accuracy ]]; then
     echo '[WARN] 精度测试 ignore_eos=False；输出预算需覆盖推理/思考和最终答案。'
     echo '[WARN] 如果出现 finish_reason=length 或回答被截断，应先增大测试/服务端长度限制再重测，不能直接判为模型精度下降。'
 else
-    echo '[AISBench] 性能测试 ignore_eos=True，避免 EOS 提前结束导致输出长度不足。'
+    echo '[AISBench] 性能测试也使用 ignore_eos=False，输出可提前 EOS；固定输出长度测试请使用 synthetic 脚本。'
 fi
 
 COMMAND=(
     ais_bench
-    --models vllm_api_stream_chat
+    --models vllm_api_general_chat
     --datasets gsm8k_gen_0_shot_cot_chat_prompt
     -w "$WORK_DIR"
     --debug
@@ -237,4 +307,10 @@ else
     echo "[AISBench] 精度测试：不添加 --mode perf"
 fi
 
+if [[ "$PREPARE_ONLY" -eq 1 ]]; then
+    printf '[DONE] 配置和数据已准备，未启动测试。命令：'
+    printf ' %q' "${COMMAND[@]}"
+    printf '\n'
+    exit 0
+fi
 "${COMMAND[@]}"

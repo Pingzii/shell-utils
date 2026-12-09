@@ -39,3 +39,48 @@ bash scripts/install_gsm8k.sh --package-dir /vllm-workspace/vllm-ascend/benchmar
 五个目标文件（四个 JSONL 和 LICENSE）全部一致时跳过复制。已有不同文件先备份到目标目录的 `.shell-utils-backups/<时间_编号>/` 再替换，保留用户的其他文件。
 内置包损坏、校验失败或包目录无效时停止，不回退到公网下载。
 请同步完整仓库：脚本位于 `scripts/`，数据资源位于同级 `datasets/`。`create_container.sh` 会同步所需资源到容器共享目录；该运行目录的平铺形式也受支持。
+
+## GSM8K 精度 / 性能测试：自动读取服务模型
+
+从仓库根目录运行，通常只需提供 Attention API 端口：
+
+```bash
+bash scripts/aisbench_gsm8k.sh accuracy 18000
+
+# 不传端口：探测本地 18000、8000 及同网络命名空间内 vLLM 进程声明的端口
+bash scripts/aisbench_gsm8k.sh accuracy
+
+# 先准备配置、数据和结果目录，不启动评测
+bash scripts/aisbench_gsm8k.sh accuracy 18000 --prepare-only
+
+# 远端服务或多个服务时显式选择
+bash scripts/aisbench_gsm8k.sh accuracy --host 141.61.133.126 --port 18000
+
+# 一个服务返回多个模型时选择模型；路径仅在自动读取失败时才需要手填
+bash scripts/aisbench_gsm8k.sh accuracy 18000 --model DeepSeek-V4.1-Flash
+bash scripts/aisbench_gsm8k.sh accuracy 18000 --model-path /mnt/share/weight/DeepSeek-V4.1-Flash
+```
+
+脚本先访问 `/v1/models`，用所选条目的 `id` 作为服务模型名，优先用 vLLM 返回的 `root` 作为权重 / tokenizer 目录。
+`root` 是 vLLM 提供的信息，不保证所有 OpenAI 兼容服务都有；若 `id` 本身是本机可用绝对目录，也可直接使用。
+接口没有给出本机可用路径时，仅在本地同网络 / 挂载命名空间内，通过 ss 的监听 PID 和父进程确认后，从 vLLM 启动参数读取路径。
+不按模型目录名猜服务名，不从其他端口或其他容器的进程随意取路径。多个服务或模型必须通过 --port / --model 明确选择。
+远端路径在评测机器不可见时，必须用 --model-path 指定本机可读的权重 / tokenizer 目录。
+自动发现先于 AISBench 安装、别名和配置修改执行；失败时不会先改模型配置。
+
+确定服务后，继续按 pip show 规则定位当前 Python 的 AISBench 包，修改：
+
+```text
+<ais_bench>/benchmark/configs/models/vllm_api/vllm_api_general_chat.py
+```
+
+默认设置为 `max_out_len=2048`、`batch_size=128`、`generation_kwargs.ignore_eos=False`，并同步 path、model、host_ip、host_port、stream=False 和 url=""。
+保留当前安装版本的 VLLMCustomAPIChat 类型、imports、温度和后处理器；配置有变化时先备份，再原子替换，一致时不重复备份。
+实际评测使用 `--models vllm_api_general_chat`。accuracy 和 perf 都保持 ignore_eos=False，允许正常 EOS；性能输出长度因此可能不足 2048，固定长度负载请用 synthetic 测试。
+可用 --max-out-len 显式调整输出预算；服务端 max-model-len 仍须容纳输入与输出总长度。发现 finish_reason=length 时应先检查是否截断。
+旧位置参数仍兼容：`accuracy|perf 模型路径 模型名 端口 [输出长度]`，未传输出长度时默认 2048。
+
+若服务需要鉴权，通过 OPENAI_API_KEY 环境变量提供。发现阶段通过 curl stdin 传递请求头，不把 Key 放入命令参数；配置只写环境变量读取表达式，不保存 Key 原文。
+结果目录额外保存 `service_info.json`，记录实际端点、模型名、权重路径和来源，方便确认测的是哪个服务。
+
+自动发现由同目录 `scripts/discover_vllm_model.py` 辅助脚本实现，仅使用标准库和 curl；单独复制时要和 aisbench_gsm8k.sh 放在一起。

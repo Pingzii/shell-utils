@@ -24,8 +24,10 @@
 #   2. proxy 已经在进入容器时自动 source
 #   3. pip / git proxy 已经配置完成
 #   4. 基础镜像已经包含可用的 torch / torch_npu
-#   5. detect_soc.sh 与本脚本位于同一目录；构建时始终探测并导出实际 SOC，
-#      覆盖镜像或调用环境中的 SOC_VERSION。探测失败则停止，不使用默认芯片。
+#   5. detect_soc.sh、afd_preflight.sh 与本脚本位于同一目录。
+#      构建前先扫描 Python / Git / curl / CMake 的 SSL 和 HTTPS 下载通路，失败即停。
+#      始终探测并导出实际 SOC，覆盖镜像或调用环境值；探测失败则停止。
+#      只扫描可用 --preflight-only；离线缓存环境可设 AFD_PREFLIGHT_NET=0 跳过网络探测。
 #
 #
 # 仓库策略：
@@ -122,11 +124,16 @@ fi
 # =============================================================================
 
 FORCE=0
+PREFLIGHT_ONLY=0
 
 for arg in "$@"; do
     case "$arg" in
         --force|-f)
             FORCE=1
+            ;;
+
+        --preflight-only)
+            PREFLIGHT_ONLY=1
             ;;
 
         *)
@@ -135,6 +142,7 @@ for arg in "$@"; do
             echo "Usage:"
             echo "  bash $0"
             echo "  bash $0 --force"
+            echo "  bash $0 --preflight-only"
             exit 2
             ;;
     esac
@@ -358,21 +366,23 @@ step()
 step "0/5 检查基础环境"
 
 
-echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
-echo "!!! 重要：首次使用必须运行："
-echo "!!!"
-echo "!!!   bash afd_build_and_compile.sh --force"
-echo "!!!"
-echo "!!! 不带 --force 只适用于当前容器已经完整构建成功后的重复执行。"
-echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
-echo
+if [[ "$PREFLIGHT_ONLY" -eq 0 ]]; then
+    echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+    echo "!!! 重要：首次使用必须运行："
+    echo "!!!"
+    echo "!!!   bash afd_build_and_compile.sh --force"
+    echo "!!!"
+    echo "!!! 不带 --force 只适用于当前容器已经完整构建成功后的重复执行。"
+    echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+    echo
 
-if [[ "$FORCE" -eq 1 ]]; then
-    echo "[INFO] --force 已启用：将从零 clone 并重新 build。"
-else
-    echo "[WARN] 当前未使用 --force。"
-    echo "[WARN] 如果这是首次使用，请立即停止并改用："
-    echo "[WARN] bash afd_build_and_compile.sh --force"
+    if [[ "$FORCE" -eq 1 ]]; then
+        echo "[INFO] --force 已启用：将从零 clone 并重新 build。"
+    else
+        echo "[WARN] 当前未使用 --force。"
+        echo "[WARN] 如果这是首次使用，请立即停止并改用："
+        echo "[WARN] bash afd_build_and_compile.sh --force"
+    fi
 fi
 
 
@@ -385,6 +395,28 @@ fi
 if ! command -v python3 >/dev/null 2>&1; then
     echo "[ERROR] python3 not found."
     exit 1
+fi
+
+
+# 在任何 clone / --force 删除源码 / pip install 之前执行，继承实际构建环境。
+BUILD_SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+if [[ ! -f "$BUILD_SCRIPT_DIR/afd_preflight.sh" ]]; then
+    echo "[ERROR] afd_preflight.sh must be next to afd_build_and_compile.sh." >&2
+    exit 1
+fi
+PREFLIGHT_ARGS=(--python "$(command -v python3)" --json "$LOG_DIR/afd_preflight.json")
+case "${AFD_PREFLIGHT_NET:-1}" in
+    1) ;;
+    0) PREFLIGHT_ARGS+=(--no-net) ;;
+    *) echo "[ERROR] AFD_PREFLIGHT_NET must be 0 or 1." >&2; exit 2 ;;
+esac
+if ! bash "$BUILD_SCRIPT_DIR/afd_preflight.sh" "${PREFLIGHT_ARGS[@]}"; then
+    echo "[ERROR] SSL preflight failed; no source cleanup, clone or compilation was started." >&2
+    exit 1
+fi
+if [[ "$PREFLIGHT_ONLY" -eq 1 ]]; then
+    echo "[DONE] Preflight only. Report: $LOG_DIR/afd_preflight.json"
+    exit 0
 fi
 
 

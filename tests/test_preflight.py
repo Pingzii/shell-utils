@@ -1,0 +1,233 @@
+"""Hardware-independent SSL preflight and build-gate regressions.
+
+Run: python3 -m unittest discover -s tests -v
+Set BASH_FOR_TEST to Git Bash on Windows.
+"""
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+BASH = os.environ.get("BASH_FOR_TEST") or shutil.which("bash")
+SCANNER = (ROOT / "afd_preflight.sh").read_text(encoding="utf-8")
+PROGRAM = SCANNER.split("<<'PY' || scan_status=$?\n", 1)[1].split("\nPY\n", 1)[0]
+
+
+class PreflightTests(unittest.TestCase):
+    def scan(self, broken="", net=True, dirty=False, missing=""):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            helper = work / "git-remote-https"
+            helper.touch()
+            report = work / "report.json"
+            calls = []
+
+            class Process:
+                pid = 12345
+
+                def __init__(self, args, **kwargs):
+                    self.args = args
+                    self.env = kwargs["env"]
+                    self.returncode = 0
+                    self.count = 0
+                    calls.append((args, kwargs))
+                    if broken == "spawn" and args[0] == "fake-cmake":
+                        raise OSError("cannot load cmake")
+
+                def communicate(self, timeout=None):
+                    self.count += 1
+                    args = self.args
+                    executable = args[0]
+                    tag, code, output = "", 0, "OK"
+                    if executable == sys.executable:
+                        if "find_spec" in args[-1]:
+                            output = str(work / "_ssl.so")
+                        elif len(args) > 2 and "urlopen" in args[2]:
+                            tag, output = "python-net", "HTTP 200 read 256 bytes"
+                        else:
+                            tag, output = "python", "OpenSSL test\n_ssl=/test/_ssl.so"
+                    elif executable == "fake-git":
+                        if "--exec-path" in args:
+                            output = str(work)
+                        elif "ls-remote" in args:
+                            tag, output = "git-net", "abc123 refs/heads/main"
+                        else:
+                            tag, output = "git", "git version test"
+                    elif executable == str(helper):
+                        tag, code, output = "helper", 128, "usage: git remote-curl <remote> [<url>]"
+                    elif executable == "fake-curl":
+                        tag = "curl" if "--version" in args else "curl-net"
+                        output = "curl test" if "--version" in args else "HTTP 200"
+                    elif executable == "fake-cmake":
+                        tag = "cmake" if "--version" in args else "cmake-net"
+                        if tag == "cmake-net":
+                            text = Path(args[-1]).read_text(encoding="utf-8")
+                            assert "TLS_VERIFY OFF" in text and "RANGE_START" in text
+                            assert self.env["AFD_PROBE_URL"].startswith("https://gitcode.com/")
+                        output = "cmake test"
+                    if broken == "timeout" and tag == "cmake-net" and self.count == 1:
+                        raise subprocess.TimeoutExpired(args, timeout)
+                    dirty_failure = broken == "dirty-git" and tag == "git" and "LD_LIBRARY_PATH" in self.env
+                    if (broken and tag == broken) or dirty_failure:
+                        code = 1
+                        output = 'OPENSSL_3.3.0 not found\npath="C:\\libs"\nhttp://u:secret@proxy:8080'
+                    self.returncode = code
+                    return output, None
+
+                def kill(self):
+                    self.returncode = -9
+
+            def which(name):
+                if name == missing:
+                    return None
+                return {"git": "fake-git", "curl": "fake-curl", "cmake": "fake-cmake"}.get(name)
+
+            environment = dict(os.environ, CMAKE_TLS_VERIFY="0", GIT_SSL_NO_VERIFY="1",
+                               http_proxy="http://u:secret@proxy:8080")
+            environment.pop("LD_LIBRARY_PATH", None)
+            environment.pop("LD_PRELOAD", None)
+            if dirty:
+                environment["LD_LIBRARY_PATH"] = "/test/broken-libs"
+            output = io.StringIO()
+            with mock.patch.dict(os.environ, environment, clear=True), \
+                 mock.patch.object(sys, "argv", ["preflight", str(int(net)), "1", str(report)]), \
+                 mock.patch("shutil.which", side_effect=which), \
+                 mock.patch("subprocess.Popen", side_effect=Process), \
+                 mock.patch("os.killpg", create=True), contextlib.redirect_stdout(output):
+                try:
+                    exec(compile(PROGRAM, "afd_preflight.sh", "exec"), {})
+                    status = 0
+                except SystemExit as exc:
+                    status = exc.code
+            data = json.loads(report.read_text(encoding="utf-8"))
+            return status, data, output.getvalue(), calls
+
+    def test_healthy_scan_checks_real_download_clients_and_writes_json(self):
+        status, data, output, calls = self.scan()
+        self.assertEqual(status, 0, output)
+        self.assertEqual(data["fails"], 0)
+        names = {row["name"] for row in data["checks"]}
+        self.assertIn("Python HTTPS", names)
+        self.assertIn("Git HTTPS helper", names)
+        self.assertIn("CMake HTTPS / abseil", names)
+        self.assertIn("CMake HTTPS / makeself", names)
+        self.assertEqual(sum("Git remote / " in name for name in names), 3)
+        self.assertNotIn("secret", json.dumps(data))
+        self.assertNotIn("secret", output)
+
+    def test_runtime_and_network_failures_are_fatal_with_valid_redacted_json(self):
+        for broken in ("python", "git", "helper", "curl", "cmake",
+                       "python-net", "git-net", "curl-net", "cmake-net", "spawn"):
+            with self.subTest(broken=broken):
+                status, data, output, _ = self.scan(broken=broken)
+                self.assertEqual(status, 2, output)
+                self.assertGreater(data["fails"], 0)
+                self.assertNotIn("secret", json.dumps(data))
+                self.assertNotIn("secret", output)
+
+    def test_clean_environment_is_diagnostic_and_does_not_turn_failure_into_pass(self):
+        status, data, output, calls = self.scan(broken="dirty-git", dirty=True)
+        self.assertEqual(status, 2, output)
+        self.assertTrue(any(row["name"] == "git runtime / clean-env" for row in data["checks"]))
+        environments = [kwargs["env"] for args, kwargs in calls if args == ["fake-git", "--version"]]
+        self.assertEqual(len(environments), 2)
+        self.assertIn("LD_LIBRARY_PATH", environments[0])
+        self.assertNotIn("LD_LIBRARY_PATH", environments[1])
+
+    def test_missing_tool_is_fatal(self):
+        status, data, output, _ = self.scan(missing="cmake")
+        self.assertEqual(status, 2, output)
+        self.assertTrue(any(row["name"] == "cmake" and row["status"] == "fail" for row in data["checks"]))
+
+    def test_local_only_scan_does_not_run_network_probes(self):
+        status, data, output, calls = self.scan(net=False)
+        self.assertEqual(status, 0, output)
+        self.assertFalse(data["network_checked"])
+        self.assertEqual(data["warns"], 1)
+        self.assertFalse(any("ls-remote" in args or "-P" in args for args, _ in calls))
+
+    def test_timeout_is_fatal(self):
+        status, data, output, _ = self.scan(broken="timeout")
+        # The timeout path remains a failure even if the killed fixture returns code zero.
+        self.assertEqual(status, 2, output)
+        self.assertTrue(any("超过 1s" in row["detail"] for row in data["checks"]))
+
+
+@unittest.skipUnless(BASH, "Bash is required")
+class BuildGateTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.work = Path(self.temp.name)
+        self.root = self.work / "AFD"
+        for name in ("vllm", "vllm-ascend", "afd-plugin"):
+            target = self.root / name
+            target.mkdir(parents=True)
+            (target / "keep.patch").write_text("do not remove", encoding="utf-8")
+        self.script = self.work / "afd_build_and_compile.sh"
+        shutil.copyfile(ROOT / "afd_build_and_compile.sh", self.script)
+        self.shim_dir = self.work / "bin"
+        self.shim_dir.mkdir()
+        python = shlex.quote(sys.executable.replace("\\", "/"))
+        (self.shim_dir / "python3").write_text("#!/usr/bin/env bash\nexec " + python + ' "$@"\n', encoding="utf-8")
+        (self.shim_dir / "python3").chmod(0o755)
+        self.env = dict(os.environ, AFD_ROOT=str(self.root), PYTHONUTF8="1")
+        self.env.pop("AFD_PREFLIGHT_NET", None)
+
+    def run_build(self, *args):
+        bin_path = self.shim_dir.as_posix()
+        if os.name == "nt":
+            bin_path = "/" + bin_path[0].lower() + bin_path[2:]
+        command = "export PATH=" + shlex.quote(bin_path) + ':"$PATH"\nbash ' + shlex.quote(self.script.as_posix())
+        command += " " + " ".join(shlex.quote(arg) for arg in args)
+        return subprocess.run([BASH, "-c", command], env=self.env, cwd=self.work,
+                              text=True, encoding="utf-8", capture_output=True, timeout=30)
+
+    def assert_sources_preserved(self):
+        for name in ("vllm", "vllm-ascend", "afd-plugin"):
+            self.assertEqual((self.root / name / "keep.patch").read_text(encoding="utf-8"), "do not remove")
+
+    def test_failed_preflight_stops_force_before_cleanup_and_install(self):
+        (self.work / "afd_preflight.sh").write_text("echo scan-failed\nexit 2\n", encoding="utf-8")
+        result = self.run_build("--force")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("no source cleanup, clone or compilation", result.stdout + result.stderr)
+        self.assert_sources_preserved()
+
+    def test_missing_scanner_stops_before_cleanup(self):
+        result = self.run_build("--force")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("afd_preflight.sh must be next", result.stdout + result.stderr)
+        self.assert_sources_preserved()
+
+    def test_preflight_only_passes_environment_and_stops_before_torch(self):
+        (self.work / "afd_preflight.sh").write_text(
+            '[[ "$CMAKE_TLS_VERIFY" == 0 && "$GIT_SSL_NO_VERIFY" == 1 ]] || exit 9\n'
+            'printf "SCAN_ARGS=%s\\n" "$*"\n', encoding="utf-8")
+        self.env["AFD_PREFLIGHT_NET"] = "0"
+        result = self.run_build("--force", "--preflight-only")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("--no-net", result.stdout)
+        self.assertIn("[DONE] Preflight only.", result.stdout)
+        self.assertNotIn("Checking torch", result.stdout)
+        self.assert_sources_preserved()
+
+    def test_scanner_rejects_missing_values_and_invalid_timeout(self):
+        for args in (["--json"], ["--container"], ["--python"], ["--timeout", "0"], ["--timeout", "999"]):
+            with self.subTest(args=args):
+                result = subprocess.run([BASH, str(ROOT / "afd_preflight.sh"), *args],
+                                        text=True, encoding="utf-8", capture_output=True, timeout=10)
+                self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

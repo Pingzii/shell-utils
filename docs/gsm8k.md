@@ -87,7 +87,7 @@ synthetic_config = {
 | accuracy | gsm8k_gen_0_shot_cot_chat_prompt | 默认2048，可用 --max-out-len 调整 | 固定128 |
 | perf | synthetic_gen | 与 --output-len 一致，默认32 | --concurrency，默认128 |
 
-两种模式继续保留 `ignore_eos=False` 和 `stream=False`。输出32表示请求的输出上限，模型仍可提前 EOS；不把它当作一定生成32个token的保证。
+精度模式使用 `ignore_eos=False`，允许模型正常结束；性能模式使用 `ignore_eos=True`，避免 EOS 导致输出提前结束。两种模式仍保持 `stream=False`。性能输出32对应目标输出上限，实际 OutputTokens 以报告为准。
 `Type=string` 的输入长度是合成数据配置值，经过 tokenizer 和 chat template 后实际 InputTokens 可能不同，以性能报告为准。
 服务端 max-model-len 必须容纳实际输入与输出总长度；若输出被截断，应先检查预算，不能直接判为模型精度下降。
 

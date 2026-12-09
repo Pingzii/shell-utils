@@ -6,7 +6,7 @@ set -euo pipefail
 #   bash scripts/aisbench_test.sh perf 18000
 # accuracy: GSM8K，输出预算默认 2048，batch_size=128。
 # perf: synthetic_gen，默认输入8192 / 输出32 / 请求128 / 并发128。
-# 两种模式都保留 ignore_eos=False；模型可正常 EOS。
+# accuracy 使用 ignore_eos=False；perf 使用 ignore_eos=True，避免 EOS 提前结束。
 # 支持 --prepare-only；旧的模型路径 / 模型名 / 端口位置参数仍可使用。
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -298,8 +298,8 @@ PY
 fi
 
 # 只更新测试关键字段，保留实际安装版本的 imports、模型类型及其他配置。
-# 按 GSM8K 测试口径保留正常 EOS；accuracy / perf 都使用 ignore_eos=False。
-"$PYTHON" - "$CONFIG_PATH" "$MODEL_PATH" "$MODEL_NAME" "$HOST_IP" "$HOST_PORT" "$MAX_OUT_LEN" "$CONCURRENCY" <<'PY'
+# 精度允许正常 EOS；性能忽略 EOS，以请求的目标输出长度测量。
+"$PYTHON" - "$CONFIG_PATH" "$MODEL_PATH" "$MODEL_NAME" "$HOST_IP" "$HOST_PORT" "$MAX_OUT_LEN" "$CONCURRENCY" "$MODE" <<'PY'
 import ast
 from datetime import datetime
 import os
@@ -308,7 +308,7 @@ import tempfile
 import shutil
 import sys
 
-config_path, model_path, model_name, host_ip, host_port, output_len, concurrency = sys.argv[1:]
+config_path, model_path, model_name, host_ip, host_port, output_len, concurrency, mode = sys.argv[1:]
 config_path = pathlib.Path(config_path)
 source = config_path.read_bytes()
 original = source
@@ -357,7 +357,7 @@ for key, value in updates.items():
 if os.environ.get("OPENAI_API_KEY"):
     set_field(model_node, "api_key", "__import__('os').environ.get('OPENAI_API_KEY', '')", expression=True)
 generation = fields(model_node).get("generation_kwargs")
-ignore_eos = False
+ignore_eos = mode == "perf"
 if generation is None:
     set_field(model_node, "generation_kwargs", {"ignore_eos": ignore_eos})
 else:
@@ -391,7 +391,7 @@ if [[ "$MODE" == accuracy ]]; then
     echo '[WARN] 精度测试 ignore_eos=False；输出预算需覆盖推理/思考和最终答案。'
     echo '[WARN] 如果出现 finish_reason=length 或回答被截断，应先增大测试/服务端长度限制再重测，不能直接判为模型精度下降。'
 else
-    echo '[AISBench] synthetic_gen 性能测试保持 ignore_eos=False，输出长度为请求上限，模型仍可提前 EOS。'
+    echo '[AISBench] synthetic_gen 性能测试 ignore_eos=True，忽略 EOS，按目标输出长度请求。'
 fi
 
 COMMAND=(

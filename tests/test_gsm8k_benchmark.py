@@ -221,7 +221,7 @@ class ConfigurationTests(unittest.TestCase):
         if key:
             env["OPENAI_API_KEY"] = key
         return subprocess.run([sys.executable, "-X", "utf8", "-c", EDITOR, str(self.config),
-                               str(self.work / "model's 权重"), "served-alias", "127.0.0.1", "18000", "2048", "128"],
+                               str(self.work / "model's 权重"), "served-alias", "127.0.0.1", "18000", "2048", "128", "accuracy"],
                               env=env, text=True, encoding="utf-8", capture_output=True, timeout=20)
 
     def test_general_chat_configuration_uses_requested_defaults_and_preserves_imports(self):
@@ -352,7 +352,7 @@ class BenchmarkIntegrationTests(unittest.TestCase):
         metadata = json.loads((self.work / "outputs/service_info.json").read_text(encoding="utf-8"))
         self.assertEqual(metadata["model_name"], "service-alias")
 
-    def test_legacy_arguments_and_perf_mode_preserve_normal_eos(self):
+    def test_legacy_arguments_and_perf_mode_ignore_eos(self):
         result = self.run_benchmark(["perf", self.weights, "service-alias", self.port], entry="aisbench_gsm8k.sh")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("BENCH_ARGS=", result.stdout)
@@ -360,7 +360,7 @@ class BenchmarkIntegrationTests(unittest.TestCase):
         self.assertIn("--mode perf", result.stdout)
         self.assertIn("--datasets synthetic_gen", result.stdout)
         generation = values(self.config.read_text(encoding="utf-8"))["generation_kwargs"]
-        self.assertFalse(ast.literal_eval(next(item.value for item in generation.keywords if item.arg == "ignore_eos")))
+        self.assertTrue(ast.literal_eval(next(item.value for item in generation.keywords if item.arg == "ignore_eos")))
 
     def test_invalid_cli_arguments_stop_before_configuration_changes(self):
         for args in (["accuracy", "--port", "0"], ["accuracy", "--model"], ["accuracy", "--max-out-len", "0"]):
@@ -452,6 +452,19 @@ class BenchmarkIntegrationTests(unittest.TestCase):
                 result = self.run_benchmark(args)
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertEqual(self.config.read_text(encoding="utf-8"), TEMPLATE)
+
+
+    def test_mode_switch_resets_eos_policy_in_the_shared_configuration(self):
+        result = self.run_benchmark(["perf", self.port, "--prepare-only"])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        generation = values(self.config.read_text(encoding="utf-8"))["generation_kwargs"]
+        self.assertTrue(ast.literal_eval(next(item.value for item in generation.keywords if item.arg == "ignore_eos")))
+        synthetic_before = self.synthetic.read_bytes()
+        result = self.run_benchmark(["accuracy", self.port, "--prepare-only"])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        generation = values(self.config.read_text(encoding="utf-8"))["generation_kwargs"]
+        self.assertFalse(ast.literal_eval(next(item.value for item in generation.keywords if item.arg == "ignore_eos")))
+        self.assertEqual(self.synthetic.read_bytes(), synthetic_before)
 
 
 if __name__ == "__main__":

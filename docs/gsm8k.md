@@ -23,7 +23,7 @@
 
 - `create_container.sh`：宿主机将数据包和 `install_gsm8k.sh` 一起复制到所选 /home 共享目录；容器初始化时，AISBench 已安装则自动部署，未安装则提示暂缓。
 - `update_container_bashrc.sh`：旧容器更新别名时同步部署。
-- `aisbench_gsm8k.sh`：安装/定位 AISBench 后，从本地数据包补齐数据，不再临时下载 OSS 数据。
+- `aisbench_test.sh accuracy`：安装/定位 AISBench 后，从本地数据包补齐数据，不再临时下载 OSS 数据。
 
 目标包路径与 ais 别名一致：优先 `pip show ais_bench_benchmark` 的 `Editable project location/ais_bench`，否则 `Location/ais_bench`。
 目标数据目录为 `<ais_bench>/datasets/gsm8k`。通过 PYTHON 选择环境；AISBENCH_PACKAGE_DIR 或 --package-dir 可显式指定包目录。
@@ -40,47 +40,82 @@ bash scripts/install_gsm8k.sh --package-dir /vllm-workspace/vllm-ascend/benchmar
 内置包损坏、校验失败或包目录无效时停止，不回退到公网下载。
 请同步完整仓库：脚本位于 `scripts/`，数据资源位于同级 `datasets/`。`create_container.sh` 会同步所需资源到容器共享目录；该运行目录的平铺形式也受支持。
 
-## GSM8K 精度 / 性能测试：自动读取服务模型
+## 统一精度 / 性能测试入口
 
-从仓库根目录运行，通常只需提供 Attention API 端口：
+精度和性能都使用 `scripts/aisbench_test.sh`，自动定位 AISBench、发现服务模型并更新同一份 `vllm_api_general_chat.py`：
 
 ```bash
-bash scripts/aisbench_gsm8k.sh accuracy 18000
+# 精度：GSM8K，默认输出预算2048、batch_size=128
+bash scripts/aisbench_test.sh accuracy 18000
 
-# 不传端口：探测本地 18000、8000 及同网络命名空间内 vLLM 进程声明的端口
-bash scripts/aisbench_gsm8k.sh accuracy
+# 性能：synthetic_gen，默认输入8192 / 输出32 / 请求128 / 并发128
+bash scripts/aisbench_test.sh perf 18000
 
-# 先准备配置、数据和结果目录，不启动评测
-bash scripts/aisbench_gsm8k.sh accuracy 18000 --prepare-only
+# 明确指定性能场景
+bash scripts/aisbench_test.sh perf 18000 \
+  --input-len 8192 --output-len 32 --request-count 128 --concurrency 128
 
-# 远端服务或多个服务时显式选择
-bash scripts/aisbench_gsm8k.sh accuracy --host 141.61.133.126 --port 18000
-
-# 一个服务返回多个模型时选择模型；路径仅在自动读取失败时才需要手填
-bash scripts/aisbench_gsm8k.sh accuracy 18000 --model DeepSeek-V4.1-Flash
-bash scripts/aisbench_gsm8k.sh accuracy 18000 --model-path /mnt/share/weight/DeepSeek-V4.1-Flash
+# 只准备配置和数据，不启动评测
+bash scripts/aisbench_test.sh perf 18000 --prepare-only
 ```
 
-脚本先访问 `/v1/models`，用所选条目的 `id` 作为服务模型名，优先用 vLLM 返回的 `root` 作为权重 / tokenizer 目录。
-`root` 是 vLLM 提供的信息，不保证所有 OpenAI 兼容服务都有；若 `id` 本身是本机可用绝对目录，也可直接使用。
-接口没有给出本机可用路径时，仅在本地同网络 / 挂载命名空间内，通过 ss 的监听 PID 和父进程确认后，从 vLLM 启动参数读取路径。
-不按模型目录名猜服务名，不从其他端口或其他容器的进程随意取路径。多个服务或模型必须通过 --port / --model 明确选择。
-远端路径在评测机器不可见时，必须用 --model-path 指定本机可读的权重 / tokenizer 目录。
-自动发现先于 AISBench 安装、别名和配置修改执行；失败时不会先改模型配置。
-
-确定服务后，继续按 pip show 规则定位当前 Python 的 AISBench 包，修改：
+性能模式自动更新实际安装目录下的文件：
 
 ```text
-<ais_bench>/benchmark/configs/models/vllm_api/vllm_api_general_chat.py
+<ais_bench>/datasets/synthetic/synthetic_config.py
 ```
 
-默认设置为 `max_out_len=2048`、`batch_size=128`、`generation_kwargs.ignore_eos=False`，并同步 path、model、host_ip、host_port、stream=False 和 url=""。
-保留当前安装版本的 VLLMCustomAPIChat 类型、imports、温度和后处理器；配置有变化时先备份，再原子替换，一致时不重复备份。
-实际评测使用 `--models vllm_api_general_chat`。accuracy 和 perf 都保持 ignore_eos=False，允许正常 EOS；性能输出长度因此可能不足 2048，固定长度负载请用 synthetic 测试。
-可用 --max-out-len 显式调整输出预算；服务端 max-model-len 仍须容纳输入与输出总长度。发现 finish_reason=length 时应先检查是否截断。
-旧位置参数仍兼容：`accuracy|perf 模型路径 模型名 端口 [输出长度]`，未传输出长度时默认 2048。
+默认内容为：
 
-若服务需要鉴权，通过 OPENAI_API_KEY 环境变量提供。发现阶段通过 curl stdin 传递请求头，不把 Key 放入命令参数；配置只写环境变量读取表达式，不保存 Key 原文。
-结果目录额外保存 `service_info.json`，记录实际端点、模型名、权重路径和来源，方便确认测的是哪个服务。
+```python
+synthetic_config = {
+    "Type": "string",
+    "RequestCount": 128,
+    "StringConfig": {
+        "Input": {"Method": "uniform", "Params": {"MinValue": 8192, "MaxValue": 8192}},
+        "Output": {"Method": "uniform", "Params": {"MinValue": 32, "MaxValue": 32}},
+    },
+}
+```
 
-自动发现由同目录 `scripts/discover_vllm_model.py` 辅助脚本实现，仅使用标准库和 curl；单独复制时要和 aisbench_gsm8k.sh 放在一起。
+脚本确认 `synthetic_gen.py` 确实导入该配置后才修改，避免写入没有被实际使用的旧配置。
+已有不同配置先备份，再原子替换；相同配置不重复备份。结果目录保存一份 `synthetic_config.py` 快照。
+当前模式和数据集、实际配置绝对路径、ISL/OSL、请求数、并发数及最终模型配置都会打印。
+
+| 模式 | 数据集 | 模型 max_out_len | batch_size |
+| --- | --- | --- | --- |
+| accuracy | gsm8k_gen_0_shot_cot_chat_prompt | 默认2048，可用 --max-out-len 调整 | 固定128 |
+| perf | synthetic_gen | 与 --output-len 一致，默认32 | --concurrency，默认128 |
+
+两种模式继续保留 `ignore_eos=False` 和 `stream=False`。输出32表示请求的输出上限，模型仍可提前 EOS；不把它当作一定生成32个token的保证。
+`Type=string` 的输入长度是合成数据配置值，经过 tokenizer 和 chat template 后实际 InputTokens 可能不同，以性能报告为准。
+服务端 max-model-len 必须容纳实际输入与输出总长度；若输出被截断，应先检查预算，不能直接判为模型精度下降。
+
+## 输入参数与服务自动发现
+
+- `accuracy|perf`：默认accuracy。
+- 端口或 `--port`：省略时尝试本地18000、8000及同网络命名空间内vLLM进程声明的端口；多个服务须明确选择。
+- `--host`：默认127.0.0.1。
+- `--model`：服务有多个模型时选择模型名。
+- `--model-path`：自动读取不到本机可用目录时，指定本机权重/tokenizer目录。
+- `--max-out-len`：精度模式的输出预算；性能模式也可作为 --output-len 的兼容写法。
+- `--input-len`、`--output-len`、`--request-count`、`--concurrency`：仅用于perf。
+- `--prepare-only`：完成相应模式的配置和数据准备后退出。
+- `--help`：打印用法。
+
+服务发现先于配置修改执行。先访问 `/v1/models`，用所选条目的 `id` 作为服务模型名，优先用 vLLM 返回的 `root` 作为本机权重/tokenizer目录。
+接口缺少可用目录时，仅通过当前网络命名空间中的监听PID和启动参数回退；其他挂载命名空间的路径不会直接当作本机路径。
+远端目录在评测机器不可见时，用 --model-path 映射到本机目录。多个服务或模型时不任意取第一项。
+可用 OPENAI_API_KEY 环境变量提供鉴权，配置中不写 Key 原文。结果目录的 service_info.json 记录实际服务、模型、路径和来源。
+
+保留当前安装版本的模型类型、imports、温度和后处理器；只更新必要参数。有变化时备份并原子替换配置。
+这些配置属于当前安装的共享配置，禁止并行运行会改写同一配置的其他测试。
+
+## 旧入口兼容
+
+`aisbench_gsm8k.sh` 和 `aisbench_synthetic_gen.sh` 仅转发到统一脚本，不再各自维护测试逻辑。
+原有 GSM8K 位置参数 `accuracy|perf 模型路径 模型名 端口 [输出长度]` 仍可用，但 perf 现为合成数据性能场景。
+原 synthetic 的七个位置参数 `模型路径 模型名 端口 输入长度 输出长度 并发数 请求数` 也继续兼容。
+
+单独复制时，主脚本、discover_vllm_model.py 和 install_gsm8k.sh 应在同一目录；精度模式还需要同级/上级 datasets/ 中的内置 GSM8K 资源。
+旧入口也必须与 aisbench_test.sh 放在同一目录。

@@ -1,4 +1,4 @@
-"""Service discovery and GSM8K general-chat configuration regressions."""
+"""Service discovery and unified accuracy / synthetic performance regressions."""
 import ast
 import contextlib
 import importlib.util
@@ -21,7 +21,7 @@ BASH = os.environ.get("BASH_FOR_TEST") or shutil.which("bash")
 SPEC = importlib.util.spec_from_file_location("discover_vllm_model", ROOT / "scripts/discover_vllm_model.py")
 DISCOVERY = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(DISCOVERY)
-SCRIPT = (ROOT / "scripts/aisbench_gsm8k.sh").read_text(encoding="utf-8")
+SCRIPT = (ROOT / "scripts/aisbench_test.sh").read_text(encoding="utf-8")
 EDITOR = SCRIPT.split("# 只更新测试关键字段", 1)[1].split("<<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
 TEMPLATE = '''from ais_bench.benchmark.models import VLLMCustomAPIChat
 from ais_bench.benchmark.utils.postprocess.model_postprocessors import extract_non_reasoning_content
@@ -221,7 +221,7 @@ class ConfigurationTests(unittest.TestCase):
         if key:
             env["OPENAI_API_KEY"] = key
         return subprocess.run([sys.executable, "-X", "utf8", "-c", EDITOR, str(self.config),
-                               str(self.work / "model's 权重"), "served-alias", "127.0.0.1", "18000", "2048"],
+                               str(self.work / "model's 权重"), "served-alias", "127.0.0.1", "18000", "2048", "128"],
                               env=env, text=True, encoding="utf-8", capture_output=True, timeout=20)
 
     def test_general_chat_configuration_uses_requested_defaults_and_preserves_imports(self):
@@ -286,6 +286,13 @@ class BenchmarkIntegrationTests(unittest.TestCase):
         self.config.write_text(TEMPLATE, encoding="utf-8")
         self.stream = self.config_dir / "vllm_api_stream_chat.py"
         self.stream.write_text("# keep stream configuration\n", encoding="utf-8")
+        self.synthetic = self.package / "datasets/synthetic/synthetic_config.py"
+        self.synthetic.parent.mkdir(parents=True)
+        self.synthetic.write_text("synthetic_config = {'Type': 'tokenid', 'RequestCount': 10}\n", encoding="utf-8")
+        self.synthetic_dataset = self.package / "benchmark/configs/datasets/synthetic/synthetic_gen.py"
+        self.synthetic_dataset.parent.mkdir(parents=True)
+        self.synthetic_dataset.write_text(
+            "from ais_bench.datasets.synthetic.synthetic_config import synthetic_config\n", encoding="utf-8")
         self.stub = self.work / "stub"
         self.stub.mkdir()
         (self.stub / "pip.py").write_text('import os\nprint(os.environ["GSM_TEST_PIP_SHOW"])\n', encoding="utf-8")
@@ -315,7 +322,7 @@ class BenchmarkIntegrationTests(unittest.TestCase):
         self.server.server_close()
         self.thread.join(timeout=5)
 
-    def run_benchmark(self, args):
+    def run_benchmark(self, args, entry="aisbench_test.sh"):
         env = dict(os.environ, PYTHON=sys.executable.replace("\\", "/"), PYTHONUTF8="1", PYTHONPATH=str(self.stub),
                    GSM_TEST_PIP_SHOW=f"Location: {self.work / 'site-packages'}\nEditable project location: {self.package.parent}\n",
                    AISBENCH_BASHRC=str(self.work / ".bashrc"), AISBENCH_WORK_DIR=str(self.work / "outputs"))
@@ -325,7 +332,7 @@ class BenchmarkIntegrationTests(unittest.TestCase):
         if os.name == "nt":
             bin_path = "/" + bin_path[0].lower() + bin_path[2:]
         import shlex
-        command = "export PATH=" + shlex.quote(bin_path) + ':"$PATH"\nbash ' + shlex.quote((ROOT / "scripts/aisbench_gsm8k.sh").as_posix())
+        command = "export PATH=" + shlex.quote(bin_path) + ':"$PATH"\nbash ' + shlex.quote((ROOT / "scripts" / entry).as_posix())
         command += " " + " ".join(shlex.quote(str(arg)) for arg in args)
         return subprocess.run([BASH, "-c", command], cwd=self.work, env=env, text=True,
                               encoding="utf-8", capture_output=True, timeout=45)
@@ -346,16 +353,101 @@ class BenchmarkIntegrationTests(unittest.TestCase):
         self.assertEqual(metadata["model_name"], "service-alias")
 
     def test_legacy_arguments_and_perf_mode_preserve_normal_eos(self):
-        result = self.run_benchmark(["perf", self.weights, "service-alias", self.port])
+        result = self.run_benchmark(["perf", self.weights, "service-alias", self.port], entry="aisbench_gsm8k.sh")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("BENCH_ARGS=", result.stdout)
         self.assertIn("--models vllm_api_general_chat", result.stdout)
         self.assertIn("--mode perf", result.stdout)
+        self.assertIn("--datasets synthetic_gen", result.stdout)
         generation = values(self.config.read_text(encoding="utf-8"))["generation_kwargs"]
         self.assertFalse(ast.literal_eval(next(item.value for item in generation.keywords if item.arg == "ignore_eos")))
 
     def test_invalid_cli_arguments_stop_before_configuration_changes(self):
         for args in (["accuracy", "--port", "0"], ["accuracy", "--model"], ["accuracy", "--max-out-len", "0"]):
+            with self.subTest(args=args):
+                result = self.run_benchmark(args)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertEqual(self.config.read_text(encoding="utf-8"), TEMPLATE)
+
+
+    def synthetic_values(self):
+        tree = ast.parse(self.synthetic.read_text(encoding="utf-8"))
+        return ast.literal_eval(next(node.value for node in tree.body if isinstance(node, ast.Assign)))
+
+    def test_perf_defaults_write_the_requested_8192_32_128_scenario(self):
+        before = self.synthetic.read_bytes()
+        result = self.run_benchmark(["perf", self.port, "--prepare-only"])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.synthetic_values(), {
+            "Type": "string",
+            "RequestCount": 128,
+            "StringConfig": {
+                "Input": {"Method": "uniform", "Params": {"MinValue": 8192, "MaxValue": 8192}},
+                "Output": {"Method": "uniform", "Params": {"MinValue": 32, "MaxValue": 32}},
+            },
+        })
+        fields = values(self.config.read_text(encoding="utf-8"))
+        self.assertEqual(ast.literal_eval(fields["max_out_len"]), 32)
+        self.assertEqual(ast.literal_eval(fields["batch_size"]), 128)
+        self.assertIn("--datasets synthetic_gen", result.stdout)
+        self.assertNotIn("BENCH_ARGS=", result.stdout)
+        self.assertFalse((self.package / "datasets/gsm8k").exists())
+        backups = list(self.synthetic.parent.glob("synthetic_config.py.bak.*"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_bytes(), before)
+        self.assertEqual((self.work / "outputs/synthetic_config.py").read_bytes(), self.synthetic.read_bytes())
+        # 重跑相同场景不产生额外备份。
+        result = self.run_benchmark(["perf", self.port, "--prepare-only"])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(len(list(self.synthetic.parent.glob("synthetic_config.py.bak.*"))), 1)
+
+    def test_perf_parameters_update_both_dataset_and_model_configuration(self):
+        result = self.run_benchmark(["perf", self.port, "--input-len", "4096", "--output-len", "64",
+                                     "--request-count", "256", "--concurrency", "32"])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        config = self.synthetic_values()
+        self.assertEqual(config["RequestCount"], 256)
+        self.assertEqual(config["StringConfig"]["Input"]["Params"], {"MinValue": 4096, "MaxValue": 4096})
+        self.assertEqual(config["StringConfig"]["Output"]["Params"], {"MinValue": 64, "MaxValue": 64})
+        fields = values(self.config.read_text(encoding="utf-8"))
+        self.assertEqual(ast.literal_eval(fields["max_out_len"]), 64)
+        self.assertEqual(ast.literal_eval(fields["batch_size"]), 32)
+        self.assertIn("BENCH_ARGS=", result.stdout)
+        self.assertIn("--datasets synthetic_gen", result.stdout)
+
+    def test_legacy_synthetic_arguments_forward_to_the_unified_implementation(self):
+        result = self.run_benchmark([self.weights, "service-alias", self.port, "4096", "64", "32", "256"],
+                                    entry="aisbench_synthetic_gen.sh")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.synthetic_values()["RequestCount"], 256)
+        self.assertEqual(ast.literal_eval(values(self.config.read_text(encoding="utf-8"))["batch_size"]), 32)
+        self.assertIn("--datasets synthetic_gen", result.stdout)
+
+    def test_new_synthetic_wrapper_arguments_are_not_mistaken_for_legacy_positions(self):
+        result = self.run_benchmark([self.port, "--input-len", "4096", "--output-len", "64",
+                                     "--request-count", "256"], entry="aisbench_synthetic_gen.sh")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.synthetic_values()["StringConfig"]["Output"]["Params"]["MinValue"], 64)
+
+    def test_accuracy_keeps_the_synthetic_configuration_unchanged(self):
+        before = self.synthetic.read_bytes()
+        result = self.run_benchmark(["accuracy", self.port, "--prepare-only"], entry="aisbench_gsm8k.sh")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.synthetic.read_bytes(), before)
+        self.assertIn("--datasets gsm8k_gen_0_shot_cot_chat_prompt", result.stdout)
+
+    def test_incompatible_synthetic_loader_stops_before_shared_configuration_changes(self):
+        self.synthetic_dataset.write_text("synthetic_datasets = []\n", encoding="utf-8")
+        before = self.synthetic.read_bytes()
+        result = self.run_benchmark(["perf", self.port])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("未引用", result.stdout + result.stderr)
+        self.assertEqual(self.synthetic.read_bytes(), before)
+        self.assertEqual(self.config.read_text(encoding="utf-8"), TEMPLATE)
+
+    def test_invalid_or_accuracy_only_performance_arguments_are_rejected(self):
+        for args in (["accuracy", "--input-len", "8192"], ["perf", "--output-len", "0"],
+                     ["perf", "--request-count", "1048577"], ["perf", "--concurrency", "0"]):
             with self.subTest(args=args):
                 result = self.run_benchmark(args)
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)

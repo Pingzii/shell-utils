@@ -28,6 +28,10 @@ source ~/.bashrc
 # 只部署内置 GSM8K
 bash scripts/install_gsm8k.sh --required
 
+# 统一测试入口：精度 / 性能
+bash scripts/aisbench_test.sh accuracy 18000
+bash scripts/aisbench_test.sh perf 18000
+
 # 无硬件回归测试
 python3 -m unittest discover -s tests -v
 ```
@@ -38,7 +42,7 @@ python3 -m unittest discover -s tests -v
 ## 专题文档
 
 - [SSL 扫描与自动修复](afd_preflight.md)
-- [GSM8K 部署、测试与模型自动发现](gsm8k.md)
+- [统一精度/性能测试、GSM8K 部署与服务发现](gsm8k.md)
 - [最新 vLLM / vLLM-Ascend 构建](vllm_build_latest.md)
 - [DeepSeek-V4.1 AFD 验证指南](DEEPSEEK_V41_AFD_TEST_GUIDE.md)
 - [DeepSeek-V4.1 交接说明](DEEPSEEK_V41_HANDOFF_TO_QINGYUAN.md)

@@ -434,7 +434,7 @@ class BenchmarkIntegrationTests(unittest.TestCase):
         tree = ast.parse(self.synthetic.read_text(encoding="utf-8"))
         return ast.literal_eval(next(node.value for node in tree.body if isinstance(node, ast.Assign)))
 
-    def test_perf_defaults_write_the_requested_8192_32_128_scenario(self):
+    def test_perf_defaults_write_the_requested_16384_1024_128_scenario(self):
         before = self.synthetic.read_bytes()
         result = self.run_benchmark(["perf", self.port, "--prepare-only"])
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -442,12 +442,12 @@ class BenchmarkIntegrationTests(unittest.TestCase):
             "Type": "string",
             "RequestCount": 128,
             "StringConfig": {
-                "Input": {"Method": "uniform", "Params": {"MinValue": 8192, "MaxValue": 8192}},
-                "Output": {"Method": "uniform", "Params": {"MinValue": 32, "MaxValue": 32}},
+                "Input": {"Method": "uniform", "Params": {"MinValue": 16384, "MaxValue": 16384}},
+                "Output": {"Method": "uniform", "Params": {"MinValue": 1024, "MaxValue": 1024}},
             },
         })
         fields = values(self.config.read_text(encoding="utf-8"))
-        self.assertEqual(ast.literal_eval(fields["max_out_len"]), 32)
+        self.assertEqual(ast.literal_eval(fields["max_out_len"]), 1024)
         self.assertEqual(ast.literal_eval(fields["batch_size"]), 128)
         self.assertIn("--datasets synthetic_gen", result.stdout)
         self.assertNotIn("BENCH_ARGS=", result.stdout)

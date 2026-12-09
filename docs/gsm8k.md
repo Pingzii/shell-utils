@@ -48,12 +48,12 @@ bash scripts/install_gsm8k.sh --package-dir /vllm-workspace/vllm-ascend/benchmar
 # 精度：GSM8K，默认输出预算2048、batch_size=128
 bash scripts/aisbench_test.sh accuracy
 
-# 性能：synthetic_gen，默认输入8192 / 输出32 / 请求128 / 并发128
+# 性能：synthetic_gen，默认输入16384 / 输出1024 / 请求128 / 并发128
 bash scripts/aisbench_test.sh perf
 
 # 明确指定性能场景
 bash scripts/aisbench_test.sh perf 18000 \
-  --input-len 8192 --output-len 32 --request-count 128 --concurrency 128
+  --input-len 16384 --output-len 1024 --request-count 128 --concurrency 128
 
 # 只准备配置和数据，不启动评测
 bash scripts/aisbench_test.sh perf 18000 --prepare-only
@@ -72,8 +72,8 @@ synthetic_config = {
     "Type": "string",
     "RequestCount": 128,
     "StringConfig": {
-        "Input": {"Method": "uniform", "Params": {"MinValue": 8192, "MaxValue": 8192}},
-        "Output": {"Method": "uniform", "Params": {"MinValue": 32, "MaxValue": 32}},
+        "Input": {"Method": "uniform", "Params": {"MinValue": 16384, "MaxValue": 16384}},
+        "Output": {"Method": "uniform", "Params": {"MinValue": 1024, "MaxValue": 1024}},
     },
 }
 ```
@@ -85,11 +85,12 @@ synthetic_config = {
 | 模式 | 数据集 | 模型 max_out_len | batch_size |
 | --- | --- | --- | --- |
 | accuracy | gsm8k_gen_0_shot_cot_chat_prompt | 默认2048，可用 --max-out-len 调整 | 固定128 |
-| perf | synthetic_gen | 与 --output-len 一致，默认32 | --concurrency，默认128 |
+| perf | synthetic_gen | 与 --output-len 一致，默认1024 | --concurrency，默认128 |
 
-精度模式使用 `ignore_eos=False`，允许模型正常结束；性能模式使用 `ignore_eos=True`，避免 EOS 导致输出提前结束。两种模式仍保持 `stream=False`。性能输出32对应目标输出上限，实际 OutputTokens 以报告为准。
+精度模式使用 `ignore_eos=False`，允许模型正常结束；性能模式使用 `ignore_eos=True`，避免 EOS 导致输出提前结束。两种模式仍保持 `stream=False`。性能输出1024对应目标输出上限，实际 OutputTokens 以报告为准。
 `Type=string` 的输入长度是合成数据配置值，经过 tokenizer 和 chat template 后实际 InputTokens 可能不同，以性能报告为准。
-服务端 max-model-len 必须容纳实际输入与输出总长度；若输出被截断，应先检查预算，不能直接判为模型精度下降。
+默认性能场景为 16K 输入 / 1K 输出（16384 / 1024），请求数和并发数均为128。服务端 max-model-len 必须容纳实际输入、chat template 开销与目标输出；仅输入与输出之和已为17408，仓库 A/F 启动脚本默认的9216不足以运行该场景，启动服务前须调整。
+若输出被截断，应先检查预算，不能直接判为模型精度下降。
 
 ## 输入参数与服务自动发现
 

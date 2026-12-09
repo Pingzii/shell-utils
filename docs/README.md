@@ -30,6 +30,7 @@ bash scripts/install_gsm8k.sh --required
 
 # 统一测试入口：精度 / 性能
 bash scripts/aisbench_test.sh accuracy
+# 性能默认：16K 输入 / 1K 输出，请求128、并发128
 bash scripts/aisbench_test.sh perf
 
 # 无硬件回归测试

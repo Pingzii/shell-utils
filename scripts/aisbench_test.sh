@@ -5,7 +5,7 @@ set -euo pipefail
 #   bash scripts/aisbench_test.sh accuracy
 #   bash scripts/aisbench_test.sh perf
 # accuracy: GSM8K，输出预算默认 2048，batch_size=128。
-# perf: synthetic_gen，默认输入8192 / 输出32 / 请求128 / 并发128。
+# perf: synthetic_gen，默认输入16384 / 输出1024 / 请求128 / 并发128。
 # accuracy 使用 ignore_eos=False；perf 使用 ignore_eos=True，避免 EOS 提前结束。
 # 默认从当前服务自动发现端口、模型名和路径；显式端口仍可覆盖。
 # 支持 --prepare-only；旧的模型路径 / 模型名 / 端口位置参数仍可使用。
@@ -17,8 +17,8 @@ HOST_PORT=""
 MODEL_PATH=""
 MODEL_NAME=""
 MAX_OUT_LEN="${MAX_OUT_LEN:-2048}"
-INPUT_LEN=8192
-OUTPUT_LEN=32
+INPUT_LEN=16384
+OUTPUT_LEN=1024
 REQUEST_COUNT=128
 CONCURRENCY=128
 PERF_OPTIONS=0
@@ -29,7 +29,7 @@ BENCHMARK_DIR="${BENCHMARK_DIR:-$PWD/benchmark}"
 usage() {
     echo "用法：bash $0 [accuracy|perf] [端口] [--host HOST] [--port PORT] [--model NAME] [--model-path DIR] [--max-out-len N] [--prepare-only]"
     echo "端口默认自动发现；多个服务时再用 --port 选择。"
-    echo "性能参数：--input-len N --output-len N --request-count N --concurrency N（默认8192/32/128/128）"
+    echo "性能参数：--input-len N --output-len N --request-count N --concurrency N（默认16384/1024/128/128）"
     echo "兼容：bash $0 accuracy|perf 模型路径 模型名 端口 [输出长度]"
 }
 need_value() {

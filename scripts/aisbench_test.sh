@@ -2,11 +2,12 @@
 set -euo pipefail
 
 # 统一精度 / 性能入口，自动发现服务模型：
-#   bash scripts/aisbench_test.sh accuracy 18000
-#   bash scripts/aisbench_test.sh perf 18000
+#   bash scripts/aisbench_test.sh accuracy
+#   bash scripts/aisbench_test.sh perf
 # accuracy: GSM8K，输出预算默认 2048，batch_size=128。
 # perf: synthetic_gen，默认输入8192 / 输出32 / 请求128 / 并发128。
 # accuracy 使用 ignore_eos=False；perf 使用 ignore_eos=True，避免 EOS 提前结束。
+# 默认从当前服务自动发现端口、模型名和路径；显式端口仍可覆盖。
 # 支持 --prepare-only；旧的模型路径 / 模型名 / 端口位置参数仍可使用。
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -27,6 +28,7 @@ BENCHMARK_DIR="${BENCHMARK_DIR:-$PWD/benchmark}"
 
 usage() {
     echo "用法：bash $0 [accuracy|perf] [端口] [--host HOST] [--port PORT] [--model NAME] [--model-path DIR] [--max-out-len N] [--prepare-only]"
+    echo "端口默认自动发现；多个服务时再用 --port 选择。"
     echo "性能参数：--input-len N --output-len N --request-count N --concurrency N（默认8192/32/128/128）"
     echo "兼容：bash $0 accuracy|perf 模型路径 模型名 端口 [输出长度]"
 }
@@ -109,7 +111,7 @@ SERVICE_INFO="$("$PYTHON" "$SCRIPT_DIR/discover_vllm_model.py" "${DISCOVERY_ARGS
 MODEL_FIELDS="$("$PYTHON" -c '
 import json, sys
 data = json.load(sys.stdin)
-keys = ("host", "port", "model_path", "model_name", "path_source")
+keys = ("host", "port", "model_path", "model_name", "path_source", "port_source")
 sys.stdout.buffer.write(("\n".join(str(data[key]) for key in keys) + "\n").encode("utf-8"))
 ' <<< "$SERVICE_INFO")"
 mapfile -t RESOLVED <<< "$MODEL_FIELDS"
@@ -117,7 +119,7 @@ HOST_IP="${RESOLVED[0]}"
 HOST_PORT="${RESOLVED[1]}"
 MODEL_PATH="${RESOLVED[2]}"
 MODEL_NAME="${RESOLVED[3]}"
-echo "[AISBench] 服务：http://$HOST_IP:$HOST_PORT"
+echo "[AISBench] 服务：http://$HOST_IP:$HOST_PORT（端口来源：${RESOLVED[5]}）"
 echo "[AISBench] 模型名：$MODEL_NAME（GET /v1/models）"
 echo "[AISBench] 权重/Tokenizer 目录：$MODEL_PATH（${RESOLVED[4]}）"
 WORK_DIR="${AISBENCH_WORK_DIR:-$PWD/outputs/aisbench_${MODE}_$(date +%Y%m%d_%H%M%S)_$$}"

@@ -50,7 +50,9 @@ def parse_process(argv, pid, cwd=None, same_mount=True):
             break
     legacy = any(value in ("vllm.entrypoints.openai.api_server",
                            "vllm.entrypoints.launchers.api_server.entry") for value in argv)
-    if start is None and not legacy:
+    # setproctitle 后原启动参数可能只剩 VLLM::APIServer 名称。
+    titled_api = bool(argv) and argv[0].lower().startswith("vllm::apiserver")
+    if start is None and not legacy and not titled_api:
         return None
     model = option(argv, "--model")
     if model is None and start is not None and start < len(argv) and not argv[start].startswith("-"):
@@ -112,6 +114,43 @@ def collect_processes(proc_root=Path("/proc")):
         except (OSError, ValueError):
             continue
     return result
+
+
+def collect_listening_ports(host, records):
+    """Read current-namespace TCP listeners owned by recognized vLLM API processes."""
+    api_records = {record["pid"]: record for record in records if record.get("role") != "ffn"}
+    executable = shutil.which("ss")
+    if not api_records or not executable:
+        return set()
+    try:
+        result = subprocess.run([executable, "-ltnpH"], capture_output=True, text=True,
+                                encoding="utf-8", errors="replace", timeout=3)
+    except (OSError, subprocess.TimeoutExpired):
+        return set()
+    if result.returncode:
+        return set()
+    allowed = {"*", "0.0.0.0", "::", host}
+    if host == "localhost":
+        allowed.update(("127.0.0.1", "::1"))
+    ports = set()
+    for line in result.stdout.splitlines():
+        fields = line.split()
+        if len(fields) < 4 or ":" not in fields[3]:
+            continue
+        address, value = fields[3].rsplit(":", 1)
+        if address.strip("[]") not in allowed:
+            continue
+        try:
+            number = port_number(value)
+        except DiscoveryError:
+            continue
+        owners = {int(pid) for pid in re.findall(r"pid=(\d+)", line)}
+        for pid in owners & api_records.keys():
+            declared = api_records[pid]["port"]
+            if declared is None or declared == number:
+                ports.add(number)
+                break
+    return ports
 
 
 def listener_owners(port, host):
@@ -232,10 +271,13 @@ def resolve(host="127.0.0.1", port=None, model_name=None, model_path=None):
         if host == "localhost":
             allowed_hosts.update(("127.0.0.1", "::1"))
         records = [record for record in records if record.get("host") in allowed_hosts]
+    socket_ports = collect_listening_ports(host, records) if local and port is None else set()
+    declared_ports = {record["port"] for record in records
+                      if record.get("role") != "ffn" and record["port"] is not None}
     if port is not None:
         ports = [port_number(port)]
     else:
-        ports = sorted(set(COMMON_PORTS) | {record["port"] for record in records if record.get("role") != "ffn" and record["port"] is not None})
+        ports = sorted(set(COMMON_PORTS) | declared_ports | socket_ports)
         excluded = {record["port"] for record in records if record.get("role") == "ffn" and record["port"] is not None}
         ports = [number for number in ports if number not in excluded]
         if len(ports) > 16:
@@ -286,7 +328,9 @@ def resolve(host="127.0.0.1", port=None, model_name=None, model_path=None):
         if path is None:
             raise DiscoveryError("服务已找到模型名，但没有返回本机可用的权重目录；"
                                  "远端路径可能未挂载，请用 --model-path 指定本机 tokenizer/权重目录")
-    return dict(host=host, port=number, model_name=name, model_path=path,
+    port_source = ("显式参数" if port is not None else "vLLM 实际监听端口" if number in socket_ports
+                   else "vLLM 启动参数" if number in declared_ports else "常见端口 HTTP 验证")
+    return dict(host=host, port=number, port_source=port_source, model_name=name, model_path=path,
                 model_source="GET /v1/models: id", path_source=source,
                 max_model_len=card.get("max_model_len"))
 

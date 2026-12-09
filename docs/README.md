@@ -29,8 +29,8 @@ source ~/.bashrc
 bash scripts/install_gsm8k.sh --required
 
 # 统一测试入口：精度 / 性能
-bash scripts/aisbench_test.sh accuracy 18000
-bash scripts/aisbench_test.sh perf 18000
+bash scripts/aisbench_test.sh accuracy
+bash scripts/aisbench_test.sh perf
 
 # 无硬件回归测试
 python3 -m unittest discover -s tests -v

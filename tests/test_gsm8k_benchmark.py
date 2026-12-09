@@ -207,6 +207,47 @@ class DiscoveryTests(unittest.TestCase):
                     self.resolve(port=port)
 
 
+    def test_renamed_vllm_api_server_is_recognized_without_original_arguments(self):
+        record = DISCOVERY.parse_process(["VLLM::APIServer"], 41)
+        self.assertEqual(record["pid"], 41)
+        self.assertIsNone(record["port"])
+        self.assertIsNone(record["model_path"])
+        self.assertIsNone(DISCOVERY.parse_process(["VLLM::EngineCore"], 42))
+
+    def test_socket_discovery_uses_api_process_owners_and_matching_addresses(self):
+        records = [
+            dict(pid=41, port=None, role=None),
+            dict(pid=42, port=19555, role="attention"),
+            dict(pid=43, port=None, role="ffn"),
+        ]
+        output = "\n".join((
+            'LISTEN 0 128 127.0.0.1:24567 0.0.0.0:* users:(("VLLM::APIServer",pid=41,fd=11))',
+            'LISTEN 0 128 0.0.0.0:19555 0.0.0.0:* users:(("vllm",pid=42,fd=12))',
+            'LISTEN 0 128 127.0.0.1:19666 0.0.0.0:* users:(("vllm",pid=42,fd=13))',
+            'LISTEN 0 128 127.0.0.1:18010 0.0.0.0:* users:(("vllm",pid=43,fd=14))',
+            'LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=99,fd=15))',
+            'LISTEN 0 128 141.61.1.1:24568 0.0.0.0:* users:(("VLLM::APIServer",pid=41,fd=16))',
+        ))
+        with mock.patch.object(DISCOVERY.shutil, "which", return_value="ss"), \
+             mock.patch.object(DISCOVERY.subprocess, "run",
+                               return_value=SimpleNamespace(returncode=0, stdout=output)):
+            self.assertEqual(DISCOVERY.collect_listening_ports("127.0.0.1", records), {24567, 19555})
+
+    def test_custom_listener_port_is_confirmed_by_models_api_without_a_port_argument(self):
+        record = dict(pid=41, port=None, role=None, model_path=None, aliases=[], host=None)
+        def fetch(host, port):
+            if port != 24567:
+                raise DISCOVERY.DiscoveryError("closed")
+            return self.cards
+        with mock.patch.object(DISCOVERY, "collect_processes", return_value=[record]), \
+             mock.patch.object(DISCOVERY, "collect_listening_ports", return_value={24567}), \
+             mock.patch.object(DISCOVERY, "fetch_models", side_effect=fetch):
+            result = DISCOVERY.resolve()
+        self.assertEqual(result["port"], 24567)
+        self.assertEqual(result["port_source"], "vLLM 实际监听端口")
+
+
+
 class ConfigurationTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -322,10 +363,29 @@ class BenchmarkIntegrationTests(unittest.TestCase):
         self.server.server_close()
         self.thread.join(timeout=5)
 
-    def run_benchmark(self, args, entry="aisbench_test.sh"):
+    def run_benchmark(self, args, entry="aisbench_test.sh", auto_port=False):
         env = dict(os.environ, PYTHON=sys.executable.replace("\\", "/"), PYTHONUTF8="1", PYTHONPATH=str(self.stub),
                    GSM_TEST_PIP_SHOW=f"Location: {self.work / 'site-packages'}\nEditable project location: {self.package.parent}\n",
                    AISBENCH_BASHRC=str(self.work / ".bashrc"), AISBENCH_WORK_DIR=str(self.work / "outputs"))
+        if auto_port:
+            import shlex
+            launcher = (
+                "import importlib.util,sys\n"
+                "spec=importlib.util.spec_from_file_location('port_fixture',sys.argv[1])\n"
+                "module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)\n"
+                "module.COMMON_PORTS=()\n"
+                "module.collect_processes=lambda:[dict(pid=41,port=None,role=None,model_path=None,aliases=[],host=None)]\n"
+                f"module.collect_listening_ports=lambda host,records:{{{self.port}}}\n"
+                "sys.exit(module.main(sys.argv[2:]))\n"
+            )
+            shim = self.bin / "python-service-fixture"
+            real_python = shlex.quote(sys.executable.replace("\\", "/"))
+            shim.write_text(
+                '#!/usr/bin/env bash\nif [[ "${1:-}" == */discover_vllm_model.py ]]; then\n'
+                "exec " + real_python + " -c " + shlex.quote(launcher) + ' "$@"\nfi\n'
+                "exec " + real_python + ' "$@"\n', encoding="utf-8")
+            shim.chmod(0o755)
+            env["PYTHON"] = shim.as_posix()
         for key in ("OPENAI_API_KEY", "MAX_OUT_LEN", "HOST_IP", "MODEL_PATH", "MODEL_NAME"):
             env.pop(key, None)
         bin_path = self.bin.as_posix()
@@ -465,6 +525,17 @@ class BenchmarkIntegrationTests(unittest.TestCase):
         generation = values(self.config.read_text(encoding="utf-8"))["generation_kwargs"]
         self.assertFalse(ast.literal_eval(next(item.value for item in generation.keywords if item.arg == "ignore_eos")))
         self.assertEqual(self.synthetic.read_bytes(), synthetic_before)
+
+
+    def test_accuracy_without_port_uses_the_discovered_live_service_port(self):
+        result = self.run_benchmark(["accuracy", "--prepare-only"], auto_port=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        fields = values(self.config.read_text(encoding="utf-8"))
+        self.assertEqual(ast.literal_eval(fields["host_port"]), self.port)
+        self.assertIn("端口来源：vLLM 实际监听端口", result.stdout)
+        metadata = json.loads((self.work / "outputs/service_info.json").read_text(encoding="utf-8"))
+        self.assertEqual(metadata["port"], self.port)
+        self.assertEqual(metadata["port_source"], "vLLM 实际监听端口")
 
 
 if __name__ == "__main__":

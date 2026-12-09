@@ -46,10 +46,10 @@ bash scripts/install_gsm8k.sh --package-dir /vllm-workspace/vllm-ascend/benchmar
 
 ```bash
 # 精度：GSM8K，默认输出预算2048、batch_size=128
-bash scripts/aisbench_test.sh accuracy 18000
+bash scripts/aisbench_test.sh accuracy
 
 # 性能：synthetic_gen，默认输入8192 / 输出32 / 请求128 / 并发128
-bash scripts/aisbench_test.sh perf 18000
+bash scripts/aisbench_test.sh perf
 
 # 明确指定性能场景
 bash scripts/aisbench_test.sh perf 18000 \
@@ -80,7 +80,7 @@ synthetic_config = {
 
 脚本确认 `synthetic_gen.py` 确实导入该配置后才修改，避免写入没有被实际使用的旧配置。
 已有不同配置先备份，再原子替换；相同配置不重复备份。结果目录保存一份 `synthetic_config.py` 快照。
-当前模式和数据集、实际配置绝对路径、ISL/OSL、请求数、并发数及最终模型配置都会打印。
+当前模式和数据集、自动识别的服务端口及来源、实际配置绝对路径、ISL/OSL、请求数、并发数及最终模型配置都会打印。
 
 | 模式 | 数据集 | 模型 max_out_len | batch_size |
 | --- | --- | --- | --- |
@@ -94,7 +94,7 @@ synthetic_config = {
 ## 输入参数与服务自动发现
 
 - `accuracy|perf`：默认accuracy。
-- 端口或 `--port`：省略时尝试本地18000、8000及同网络命名空间内vLLM进程声明的端口；多个服务须明确选择。
+- 端口或 `--port`：默认省略。从同网络命名空间内 vLLM API 进程的实际 TCP 监听信息和启动参数发现候选端口，并兼容探测18000、8000；再用 `/v1/models` 验证。进程已改名为 `VLLM::APIServer` 时也可通过监听PID定位自定义端口。多个可用服务须明确选择，`--port` 仅作为覆盖选项。
 - `--host`：默认127.0.0.1。
 - `--model`：服务有多个模型时选择模型名。
 - `--model-path`：自动读取不到本机可用目录时，指定本机权重/tokenizer目录。

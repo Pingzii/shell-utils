@@ -89,6 +89,7 @@ PY
 CONFIG_DIR="$PACKAGE_DIR/benchmark/configs/models/vllm_api"
 CONFIG_PATH="$CONFIG_DIR/vllm_api_stream_chat.py"
 GSM8K_DIR="$PACKAGE_DIR/datasets/gsm8k"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 if [[ ! -f "$CONFIG_PATH" ]]; then
     echo "[ERROR] 当前安装中未找到模型配置：$CONFIG_PATH" >&2
     exit 1
@@ -140,32 +141,8 @@ echo '[INFO] 如果是 pip install -e 的 editable 安装，实际配置可能�
 echo "[AISBench] 结果目录：$WORK_DIR"
 echo '[WARN] 这是当前安装的共享模型配置，请勿并行运行其他会改写它的测试脚本。'
 
-# GSM8K 已存在就跳过下载。
-if [[ ! -s "$GSM8K_DIR/test.jsonl" ]]; then
-    echo "[AISBench] 下载 GSM8K"
-    "$PYTHON" - "$GSM8K_DIR" <<'PY'
-import pathlib
-import sys
-import tempfile
-import urllib.request
-import zipfile
-
-target = pathlib.Path(sys.argv[1])
-target.parent.mkdir(parents=True, exist_ok=True)
-url = "http://opencompass.oss-cn-shanghai.aliyuncs.com/datasets/data/gsm8k.zip"
-
-with tempfile.TemporaryDirectory() as temp_dir:
-    archive = pathlib.Path(temp_dir) / "gsm8k.zip"
-    urllib.request.urlretrieve(url, archive)
-    with zipfile.ZipFile(archive) as bundle:
-        bundle.extractall(target.parent)
-
-if not (target / "test.jsonl").is_file():
-    raise SystemExit(f"GSM8K 解压失败：{target}")
-PY
-else
-    echo "[AISBench] GSM8K 已存在，跳过下载"
-fi
+# 从仓库内置数据包部署，避免在绿区临时联网下载 GSM8K。
+bash "$SCRIPT_DIR/install_gsm8k.sh" --required --package-dir "$PACKAGE_DIR"
 
 # 只更新测试关键字段，保留实际安装版本的 imports、模型类型及其他配置。
 # 精度允许正常 EOS；性能忽略 EOS，避免提前结束影响固定输出长度测试。

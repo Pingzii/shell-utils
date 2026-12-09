@@ -14,6 +14,9 @@ if [[ $# -ne 0 ]]; then
 fi
 PYTHON="${PYTHON:-python3}"
 command -v "$PYTHON" >/dev/null 2>&1 || { echo "[ERROR] 未找到 $PYTHON" >&2; exit 1; }
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# 旧容器更新别名时，一并部署仓库内置的 GSM8K。
+bash "$SCRIPT_DIR/install_gsm8k.sh" --required
 
 "$PYTHON" - "${BASHRC_FILE:-$HOME/.bashrc}" <<'PY'
 from datetime import datetime

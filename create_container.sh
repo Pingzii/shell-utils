@@ -214,6 +214,10 @@ if [[ "${1:-}" == "--inside-container" ]]; then
     # 写入新的 shell 配置
     # -------------------------------------------------------------------------
 
+    # 已安装 AISBench 时，自动部署仓库内置的 GSM8K；未安装则暂缓。
+    SCRIPT_RESOURCE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+    bash "$SCRIPT_RESOURCE_DIR/install_gsm8k.sh"
+
     # 从当前 Python 的 pip show 获取安装路径：editable 源码优先于 Location。
     # 包尚未安装时跳过 AISBench 别名；安装后运行 update_container_bashrc.sh
     # 或 aisbench_gsm8k.sh 即可补齐，不写入猜测路径。
@@ -694,6 +698,23 @@ else
     chmod +x "$SCRIPT_PATH"
 
 fi
+
+# 同步离线 GSM8K 资源到 /home 的共享目录，供复制后的容器初始化脚本使用。
+RESOURCE_SOURCE_DIR="$(dirname -- "$CURRENT_SCRIPT")"
+for resource in install_gsm8k.sh datasets/gsm8k.zip datasets/gsm8k.manifest.json datasets/GSM8K.LICENSE datasets/README.md; do
+    resource_source="$RESOURCE_SOURCE_DIR/$resource"
+    resource_target="$USER_HOME/$resource"
+    if [[ ! -f "$resource_source" ]]; then
+        echo "[ERROR] 缺少内置 GSM8K 资源：$resource_source；请同步完整 shell-utils 仓库。" >&2
+        exit 1
+    fi
+    if [[ ! "$resource_source" -ef "$resource_target" ]]; then
+        mkdir -p -- "$(dirname -- "$resource_target")"
+        cp -- "$resource_source" "$resource_target"
+    fi
+done
+chmod +x "$USER_HOME/install_gsm8k.sh"
+echo "[INFO] 内置 GSM8K 数据包及部署脚本已同步到 $USER_HOME"
 
 
 # =============================================================================

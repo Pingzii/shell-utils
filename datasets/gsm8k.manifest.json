@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "archive": "gsm8k.zip",
+  "source_url": "http://opencompass.oss-cn-shanghai.aliyuncs.com/datasets/data/gsm8k.zip",
+  "download_url": "https://opencompass.oss-cn-shanghai.aliyuncs.com/datasets/data/gsm8k.zip",
+  "archive_bytes": 3409276,
+  "archive_sha256": "5e90449bd5ed9c728dd32fc0c36a21c2cb02fd1fe38cb00fcf5672fcf3dc9378",
+  "files": [
+    {
+      "name": "test.jsonl",
+      "entry": "gsm8k/test.jsonl",
+      "bytes": 749738,
+      "rows": 1319,
+      "sha256": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14"
+    },
+    {
+      "name": "test_socratic.jsonl",
+      "entry": "gsm8k/test_socratic.jsonl",
+      "bytes": 972978,
+      "rows": 1319,
+      "sha256": "c96673362fa7a699f4836a9b6474a067448f95fe58064727501ee63ba4c3fdb6"
+    },
+    {
+      "name": "train.jsonl",
+      "entry": "gsm8k/train.jsonl",
+      "bytes": 4166206,
+      "rows": 7473,
+      "sha256": "17f347dc51477c50d4efb83959dbb7c56297aba886e5544ee2aaed3024813465"
+    },
+    {
+      "name": "train_socratic.jsonl",
+      "entry": "gsm8k/train_socratic.jsonl",
+      "bytes": 5401739,
+      "rows": 7473,
+      "sha256": "153d86551187cfd64ef7afb59bfd0ef75cea3ae9388e7ad31e43920b6dd77872"
+    }
+  ],
+  "license": {
+    "file": "GSM8K.LICENSE",
+    "sha256": "86bbb73e855821d7c401912fd4bf82e34313e6e3b6fd6f909f2b6cc9e209a53b"
+  }
+}

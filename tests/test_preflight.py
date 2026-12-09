@@ -56,7 +56,9 @@ class PreflightTests(unittest.TestCase):
                         else:
                             tag, output = "python", "OpenSSL test\n_ssl=/test/_ssl.so"
                     elif executable == "fake-git":
-                        if "--exec-path" in args:
+                        if "remote-https" in args:
+                            tag, code, output = "helper", 128, "usage: git remote-curl <remote> [<url>]"
+                        elif "--exec-path" in args:
                             output = str(work)
                         elif "ls-remote" in args:
                             tag, output = "git-net", "abc123 refs/heads/main"
@@ -227,6 +229,54 @@ class BuildGateTests(unittest.TestCase):
                 result = subprocess.run([BASH, str(ROOT / "afd_preflight.sh"), *args],
                                         text=True, encoding="utf-8", capture_output=True, timeout=10)
                 self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+
+
+    def repair_stub(self, body):
+        (self.work / "afd_ssl_fix.sh").write_text(body, encoding="utf-8")
+
+    def repair_scanner(self, after_repair_success=True):
+        body = 'printf "scan\\n" >> "$AFD_ROOT/scan-count"\n'
+        body += 'if [[ "${AFD_SSL_TEST_FIXED:-}" != 1 ]]; then exit 2; fi\n'
+        body += "exit 0\n" if after_repair_success else "exit 2\n"
+        (self.work / "afd_preflight.sh").write_text(body, encoding="utf-8")
+
+    def good_repair(self):
+        self.repair_stub('state=""\nwhile [[ $# -gt 0 ]]; do\n'
+                         'case "$1" in --state-dir) state="$2"; shift 2;; *) shift;; esac\ndone\n'
+                         'mkdir -p "$state"\nprintf "export AFD_SSL_TEST_FIXED=1\\n" > "$state/env.sh"\n')
+
+    def test_ssl_failure_repairs_sources_environment_and_rescans_before_build(self):
+        self.repair_scanner()
+        self.good_repair()
+        result = self.run_build("--force", "--preflight-only")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.root / "scan-count").read_text().splitlines(), ["scan", "scan"])
+        self.assertIn("[DONE] Preflight only", result.stdout)
+        self.assert_sources_preserved()
+
+    def test_failed_repair_never_reaches_cleanup(self):
+        self.repair_scanner()
+        self.repair_stub("exit 4\n")
+        result = self.run_build("--force")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SSL repair failed", result.stdout + result.stderr)
+        self.assert_sources_preserved()
+
+    def test_failed_rescan_never_reaches_cleanup(self):
+        self.repair_scanner(after_repair_success=False)
+        self.good_repair()
+        result = self.run_build("--force")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SSL repair validation failed", result.stdout + result.stderr)
+        self.assert_sources_preserved()
+
+    def test_repair_without_env_file_does_not_continue(self):
+        self.repair_scanner()
+        self.repair_stub("exit 0\n")
+        result = self.run_build("--force")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("did not produce env.sh", result.stdout + result.stderr)
+        self.assert_sources_preserved()
 
 
 if __name__ == "__main__":

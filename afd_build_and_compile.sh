@@ -24,8 +24,8 @@
 #   2. proxy 已经在进入容器时自动 source
 #   3. pip / git proxy 已经配置完成
 #   4. 基础镜像已经包含可用的 torch / torch_npu
-#   5. detect_soc.sh、afd_preflight.sh 与本脚本位于同一目录。
-#      构建前先扫描 Python / Git / curl / CMake 的 SSL 和 HTTPS 下载通路，失败即停。
+#   5. detect_soc.sh、afd_preflight.sh、afd_ssl_fix.sh 与本脚本位于同一目录。
+#      构建前先扫描 SSL / HTTPS；动态库冲突自动准备隔离环境，复查通过才继续。
 #      始终探测并导出实际 SOC，覆盖镜像或调用环境值；探测失败则停止。
 #      只扫描可用 --preflight-only；离线缓存环境可设 AFD_PREFLIGHT_NET=0 跳过网络探测。
 #
@@ -411,8 +411,29 @@ case "${AFD_PREFLIGHT_NET:-1}" in
     *) echo "[ERROR] AFD_PREFLIGHT_NET must be 0 or 1." >&2; exit 2 ;;
 esac
 if ! bash "$BUILD_SCRIPT_DIR/afd_preflight.sh" "${PREFLIGHT_ARGS[@]}"; then
-    echo "[ERROR] SSL preflight failed; no source cleanup, clone or compilation was started." >&2
-    exit 1
+    # 只对报告中识别出的 OpenSSL 动态库错误尝试修复；网络错误不会触发换库。
+    SSL_STATE_DIR="${AFD_SSL_STATE_DIR:-$ROOT/.ssl-repair}"
+    if [[ ! -f "$BUILD_SCRIPT_DIR/afd_ssl_fix.sh" ]]; then
+        echo "[ERROR] afd_ssl_fix.sh must be next to afd_build_and_compile.sh." >&2
+        echo "[ERROR] SSL preflight failed; no source cleanup, clone or compilation was started." >&2
+        exit 1
+    fi
+    if ! PYTHON="$(command -v python3)" bash "$BUILD_SCRIPT_DIR/afd_ssl_fix.sh" apply \
+        --state-dir "$SSL_STATE_DIR" --report "$LOG_DIR/afd_preflight.json"; then
+        echo "[ERROR] SSL repair failed; no source cleanup, clone or compilation was started." >&2
+        exit 1
+    fi
+    if [[ ! -f "$SSL_STATE_DIR/env.sh" ]]; then
+        echo "[ERROR] SSL repair did not produce env.sh; compilation must not continue." >&2
+        exit 1
+    fi
+    source "$SSL_STATE_DIR/env.sh"
+    PREFLIGHT_ARGS[1]="$(command -v python3)"
+    echo "[INFO] SSL 环境已加载，重新执行完整 preflight。"
+    if ! bash "$BUILD_SCRIPT_DIR/afd_preflight.sh" "${PREFLIGHT_ARGS[@]}"; then
+        echo "[ERROR] SSL repair validation failed; no source cleanup, clone or compilation was started." >&2
+        exit 1
+    fi
 fi
 if [[ "$PREFLIGHT_ONLY" -eq 1 ]]; then
     echo "[DONE] Preflight only. Report: $LOG_DIR/afd_preflight.json"

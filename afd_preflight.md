@@ -8,9 +8,9 @@ bash afd_build_and_compile.sh --preflight-only
 bash afd_build_and_compile.sh --force
 ```
 
-`afd_build_and_compile.sh` 自动先扫描；失败就停在源码删除、clone、pip 安装及编译之前。
-扫描不安装软件、不换库、不修改全局 Git 配置或 .bashrc。
-请将 `afd_preflight.sh`、`detect_soc.sh` 和构建脚本放在同一目录。
+`afd_build_and_compile.sh` 自动先扫描。识别到 OpenSSL 动态库错误时会自动尝试修复、加载隔离环境并重扫；复查通过才继续。其他错误或修复失败会停在源码删除、clone、pip 安装及编译之前。
+单独运行 `afd_preflight.sh` 仍然只扫描。构建入口会自动调用 `afd_ssl_fix.sh apply`，将受管包装器和 env.sh 写入 AFD 目录的 `.ssl-repair/`；不覆盖系统库，不修改全局 Git 配置或 .bashrc。
+请将 `afd_preflight.sh`、`afd_ssl_fix.sh`、`detect_soc.sh` 和构建脚本放在同一目录。
 日志位于 AFD 根目录的 `logs/afd_build_all.log`，最新扫描报告位于 `logs/afd_preflight.json`。
 
 ## 扫描内容
@@ -53,4 +53,43 @@ bash afd_preflight.sh -c afd-sym-ep
 - clean-env 探测成功时，为受影响的具体工具隔离库环境后重跑扫描；不要只修好 Python 却破坏 Git / curl。
 - 网络失败时检查宿主 IPOP、代理映射及下载域名；扫描只显示代理变量是否设置，不输出认证信息。
 
-此脚本针对构建 SSL / HTTPS 环境。空卡、服务端口、权重和固定 /dev/shm 容量不作为编译前硬门槛；不自动执行附件中的库替换 / revert 操作。
+此脚本针对构建 SSL / HTTPS 环境。空卡、服务端口、权重和固定 /dev/shm 容量不作为编译前硬门槛。
+
+## 自动修复（在容器内运行构建）
+
+`--preflight-only` 也会尝试 SSL 自动修复，但不会编译。默认无需增加参数：
+
+```bash
+bash afd_build_and_compile.sh --preflight-only
+bash afd_build_and_compile.sh --force
+```
+
+自动修复仅针对 OPENSSL_*、EVP_md2、libcrypto / libssl 等动态库错误，不把超时、HTTP 错误、证书错误或缺包当作换库理由。
+候选库来自 OPENSSL35_PATH、已缓存的镜像供体库、当前 /home/<AFD_HOME_NAME> 下的 ossl35 / ssl-libs，以及常见独立 OpenSSL 目录。
+每套库都实际探测，不按目录名或猜测的版本选用。Python 保留原有 CANN 库路径并前置兼容 SSL 库；Git / curl 可分别清理库环境或使用匹配库；CMake 只裁掉独立 SSL 目录并保留 Ascend / CANN 路径，避免其子编译器丢失 CANN 库。
+生成的包装器会再次执行验证；构建加载 env.sh 后还会重新进行完整扫描。只有全部通过才继续。
+env.sh 只为当前构建调整 PATH，不向调用者 shell 全局导出 LD_LIBRARY_PATH。受管目录可用 AFD_SSL_STATE_DIR 自定义。
+
+容器里没有任何匹配库，而且没有 Docker 权限时，脚本无法凭空生成兼容的二进制库，会明确停止。可在宿主机执行一次：
+
+```bash
+bash afd_ssl_fix.sh apply -c <容器名>
+```
+
+宿主机先尝试容器内现有库；仍缺少匹配库时，使用容器的不可变 `.Image` ID 启动无网络的临时供体，
+从供体 Python 的 _ssl / ldd 结果找到真实 libssl.so.3 / libcrypto.so.3，解引用复制进目标容器缓存，随后自动验证并生成 env.sh。
+不会假定库一定在 /usr/lib64，也不会给构建容器增加 Docker socket 挂载。
+若构建 shell 中手动设置了 AFD_ROOT / AFD_SSL_STATE_DIR，宿主机命令须用 --state-dir 指定报错中打印的同一目录。
+准备后在原构建 shell 重跑构建即可自动使用缓存。
+
+独立诊断、预览、修复与撤销：
+
+```bash
+bash afd_ssl_fix.sh check
+bash afd_ssl_fix.sh print
+bash afd_ssl_fix.sh apply --candidate-dir /home/s00988495/ossl35
+bash afd_ssl_fix.sh revert
+```
+
+`apply` 不写 .bashrc；单独执行后若需要当前终端生效，source 输出的 env.sh。
+`revert` 只删除 managed.json 清单内的受管 env.sh 和包装器，保留兼容库、借用的历史目录及其他文件；已 source 过环境的终端应换一个新 shell。

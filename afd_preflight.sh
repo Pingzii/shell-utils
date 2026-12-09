@@ -178,10 +178,10 @@ if tools.get("git_ok"):
     if helper is None or not helper.is_file():
         record("Git HTTPS helper", "fail", "无法定位 git --exec-path 下的 git-remote-https")
     else:
-        # 无 URL 的 helper 输出 usage 前已加载其 libcurl / libcrypto。
-        git_https_ok = probe("Git HTTPS helper", [str(helper)],
+        # 通过 Git 入口执行 helper，保留自动修复时 Git 包装器的独立库环境。
+        git_https_ok = probe("Git HTTPS helper", [tools["git"], "remote-https"],
                             success=lambda code, out: code in (1, 128, 129) and "usage:" in out.lower())
-        library_info("Git HTTPS helper", str(helper))
+        library_info("Git HTTPS helper（扫描器环境）", str(helper))
 
 if do_net:
     # 复用构建实际会下载的 makeself，避免引入额外域名作为硬门槛。

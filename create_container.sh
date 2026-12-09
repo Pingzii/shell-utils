@@ -47,8 +47,8 @@
 #        plog='cd ~/ascend/log/debug/plog'
 #        plogls='ls -lht ~/ascend/log/debug/plog | head -30'
 #        plogerr='grep -iE "ERROR|kernel|kernel_name|operator|\bOOM\b|hccl"'
-#        ais='cd /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench'
-#        ais_vllm_api='cd /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench/benchmark/configs/models/vllm_api'
+#        ais：跳到 pip show 查出的 ais_bench 包目录（优先 editable 源码）
+#        ais_vllm_api：跳到包内 benchmark/configs/models/vllm_api
 #   7. 自动 cd /home/<目录名>
 #   8. 进入交互式 bash
 #
@@ -214,6 +214,54 @@ if [[ "${1:-}" == "--inside-container" ]]; then
     # 写入新的 shell 配置
     # -------------------------------------------------------------------------
 
+    # 从当前 Python 的 pip show 获取安装路径：editable 源码优先于 Location。
+    # 包尚未安装时跳过 AISBench 别名；安装后运行 update_container_bashrc.sh
+    # 或 aisbench_gsm8k.sh 即可补齐，不写入猜测路径。
+    AISBENCH_ALIASES=""
+    if AISBENCH_ALIASES="$("${PYTHON:-python3}" - <<'PY'
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+
+def aisbench_package_dir():
+    result = subprocess.run(
+        [sys.executable, "-m", "pip", "show", "ais_bench_benchmark"],
+        capture_output=True, text=True,
+    )
+    if result.returncode:
+        raise RuntimeError("当前 Python 环境未安装 ais_bench_benchmark，请安装后重新运行")
+    fields = {}
+    for line in result.stdout.splitlines():
+        key, separator, value = line.partition(":")
+        if separator:
+            fields[key.strip()] = value.strip()
+    location = fields.get("Editable project location") or fields.get("Location")
+    if not location:
+        raise RuntimeError("pip show 未返回 Editable project location 或 Location")
+    package_dir = Path(location) / "ais_bench"
+    if not package_dir.is_dir():
+        raise RuntimeError(f"pip show 对应的 ais_bench 目录不存在：{package_dir}")
+    return package_dir
+
+try:
+    package_dir = aisbench_package_dir()
+except RuntimeError as exc:
+    print(f"[WARN] {exc}；暂不生成 ais / ais_vllm_api 别名", file=sys.stderr)
+else:
+    for name, directory in (
+        ("ais", package_dir),
+        ("ais_vllm_api", package_dir / "benchmark/configs/models/vllm_api"),
+    ):
+        print(f"alias {name}=" + shlex.quote("cd -- " + shlex.quote(str(directory))))
+PY
+)"; then
+        :
+    else
+        AISBENCH_ALIASES=""
+        echo "[WARN] 无法查询 AISBench 安装位置，暂不生成 ais / ais_vllm_api 别名。" >&2
+    fi
+
     echo "[INFO] Writing /root/.bashrc configuration..."
 
     cat >> "$BASHRC" <<EOF
@@ -249,9 +297,8 @@ alias plogls='ls -lht ~/ascend/log/debug/plog | head -30'
 alias plogerr='grep -iE "ERROR|kernel|kernel_name|operator|\bOOM\b|hccl"'
 
 # AISBench 路径别名：直接输入 ais / ais_vllm_api，不是 cd ais。
-# GSM8K 脚本运行时会按实际安装路径同步更新这两个别名。
-alias ais='cd /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench'
-alias ais_vllm_api='cd /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench/benchmark/configs/models/vllm_api'
+# 优先 Editable project location/ais_bench，否则 Location/ais_bench。
+$AISBENCH_ALIASES
 
 
 # ============================================================================
@@ -279,8 +326,7 @@ EOF
     alias plogls='ls -lht ~/ascend/log/debug/plog | head -30'
     alias plogerr='grep -iE "ERROR|kernel|kernel_name|operator|\bOOM\b|hccl"'
 
-    alias ais='cd /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench'
-    alias ais_vllm_api='cd /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench/benchmark/configs/models/vllm_api'
+    eval "$AISBENCH_ALIASES"
 
     export GIT_SSL_NO_VERIFY=1
 
@@ -341,7 +387,11 @@ EOF
 
     echo
     echo "AISBench aliases（已写入 $BASHRC，直接输入名称即可跳转）:"
-    alias ais ais_vllm_api
+    if [[ -n "$AISBENCH_ALIASES" ]]; then
+        alias ais ais_vllm_api
+    else
+        echo "  AISBench 尚未就绪，安装后运行 update_container_bashrc.sh 或 aisbench_gsm8k.sh 补齐。"
+    fi
 
     echo
     echo "Current directory:"

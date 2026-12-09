@@ -6,6 +6,7 @@ set -euo pipefail
 # 用法：bash update_container_bashrc.sh，然后 source ~/.bashrc。
 # 不创建容器、不安装软件、不配置代理，也不自动 source 已有 .bashrc。
 # 可选：PYTHON、BASHRC_FILE、AISBENCH_PACKAGE_DIR。
+# 默认按 pip show 定位：Editable project location/ais_bench 优先于 Location/ais_bench。
 
 if [[ $# -ne 0 ]]; then
     echo "用法：bash $0（执行后 source ~/.bashrc）" >&2
@@ -16,7 +17,6 @@ command -v "$PYTHON" >/dev/null 2>&1 || { echo "[ERROR] 未找到 $PYTHON" >&2; 
 
 "$PYTHON" - "${BASHRC_FILE:-$HOME/.bashrc}" <<'PY'
 from datetime import datetime
-from importlib.util import find_spec
 import os
 from pathlib import Path
 import re
@@ -26,11 +26,30 @@ import subprocess
 import sys
 
 bashrc = Path(sys.argv[1])
-package_dir = Path(os.environ.get("AISBENCH_PACKAGE_DIR", "/usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench"))
-if "AISBENCH_PACKAGE_DIR" not in os.environ:
-    spec = find_spec("ais_bench")
-    if spec is not None and spec.submodule_search_locations:
-        package_dir = Path(next(iter(spec.submodule_search_locations))).resolve()
+def aisbench_package_dir():
+    result = subprocess.run(
+        [sys.executable, "-m", "pip", "show", "ais_bench_benchmark"],
+        capture_output=True, text=True,
+    )
+    if result.returncode:
+        raise RuntimeError("当前 Python 环境未安装 ais_bench_benchmark，请安装后重新运行")
+    fields = {}
+    for line in result.stdout.splitlines():
+        key, separator, value = line.partition(":")
+        if separator:
+            fields[key.strip()] = value.strip()
+    location = fields.get("Editable project location") or fields.get("Location")
+    if not location:
+        raise RuntimeError("pip show 未返回 Editable project location 或 Location")
+    package_dir = Path(location) / "ais_bench"
+    if not package_dir.is_dir():
+        raise RuntimeError(f"pip show 对应的 ais_bench 目录不存在：{package_dir}")
+    return package_dir
+
+try:
+    package_dir = Path(os.environ["AISBENCH_PACKAGE_DIR"]) if os.environ.get("AISBENCH_PACKAGE_DIR") else aisbench_package_dir()
+except RuntimeError as exc:
+    raise SystemExit(f"[ERROR] {exc}；也可显式设置 AISBENCH_PACKAGE_DIR")
 config_dir = package_dir / "benchmark/configs/models/vllm_api"
 original = bashrc.read_text(encoding="utf-8") if bashrc.exists() else ""
 content = original

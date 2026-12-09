@@ -54,14 +54,36 @@ if ! command -v ais_bench >/dev/null 2>&1; then
     echo '[ERROR] ais_bench_benchmark 安装检查后仍找不到 ais_bench 命令，请检查当前 Python/PATH。' >&2
     exit 1
 fi
+# 优先 pip show 的 Editable project location/ais_bench，否则使用 Location/ais_bench。
 PACKAGE_DIR="$("$PYTHON" - <<'PY'
-from importlib.util import find_spec
 from pathlib import Path
+import subprocess
+import sys
 
-spec = find_spec("ais_bench")
-if spec is None or not spec.submodule_search_locations:
-    raise SystemExit("[ERROR] 当前 Python 无法定位 ais_bench 安装目录")
-print(Path(next(iter(spec.submodule_search_locations))).resolve())
+def aisbench_package_dir():
+    result = subprocess.run(
+        [sys.executable, "-m", "pip", "show", "ais_bench_benchmark"],
+        capture_output=True, text=True,
+    )
+    if result.returncode:
+        raise RuntimeError("当前 Python 环境未安装 ais_bench_benchmark，请安装后重新运行")
+    fields = {}
+    for line in result.stdout.splitlines():
+        key, separator, value = line.partition(":")
+        if separator:
+            fields[key.strip()] = value.strip()
+    location = fields.get("Editable project location") or fields.get("Location")
+    if not location:
+        raise RuntimeError("pip show 未返回 Editable project location 或 Location")
+    package_dir = Path(location) / "ais_bench"
+    if not package_dir.is_dir():
+        raise RuntimeError(f"pip show 对应的 ais_bench 目录不存在：{package_dir}")
+    return package_dir
+
+try:
+    print(aisbench_package_dir())
+except RuntimeError as exc:
+    raise SystemExit(f"[ERROR] {exc}")
 PY
 )"
 CONFIG_DIR="$PACKAGE_DIR/benchmark/configs/models/vllm_api"

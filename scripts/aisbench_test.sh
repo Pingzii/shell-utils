@@ -388,7 +388,10 @@ PY
 
 echo "[WARN] AISBench max_out_len=$MAX_OUT_LEN，batch_size=$CONCURRENCY；AFD 请求应发到 Attention 端口 $HOST_PORT。"
 echo '[WARN] 框架侧若设置独立输出上限，应大于本次输出长度，建议留余量。'
-echo "[WARN] vLLM --max-model-len 是输入+输出总长度，必须容纳实际 prompt + $MAX_OUT_LEN tokens，并留有余量。"
+echo '[WARN] 请检查框架模型启动脚本的 --max-model-len（最大上下文长度）：必须大于 Lin + Lout，并给 chat template 和特殊 token 预留足够余量。'
+if [[ "$MODE" == perf ]]; then
+    echo "[WARN] 本次性能配置：Lin=$INPUT_LEN，Lout=$OUTPUT_LEN，Lin + Lout=$((INPUT_LEN + OUTPUT_LEN)) tokens；请在此基础上额外预留模板开销。"
+fi
 if [[ "$MODE" == accuracy ]]; then
     echo '[WARN] 精度测试 ignore_eos=False；输出预算需覆盖推理/思考和最终答案。'
     echo '[WARN] 如果出现 finish_reason=length 或回答被截断，应先增大测试/服务端长度限制再重测，不能直接判为模型精度下降。'

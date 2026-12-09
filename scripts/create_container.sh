@@ -78,7 +78,33 @@ fi
 # 全局配置
 # =============================================================================
 
-PROXY_IP="${PROXY_IP:-141.0.205.82}"
+RESOLVE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+AFD_ALLOW_NO_PROXY="${AFD_ALLOW_NO_PROXY:-0}"
+[[ "$AFD_ALLOW_NO_PROXY" == 0 || "$AFD_ALLOW_NO_PROXY" == 1 ]] || {
+    echo '[ERROR] AFD_ALLOW_NO_PROXY 只能是0或1。' >&2
+    exit 2
+}
+
+_clear_proxy_state()
+{
+    ip_addr=''
+    unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY PIP_PROXY
+    unset AFD_PROXY_ENDPOINT AFD_PROXY_PORT
+}
+
+_load_proxy_file()
+{
+    if [[ "$AFD_ALLOW_NO_PROXY" == 1 ]]; then
+        _clear_proxy_state
+        echo '[INFO] 离线初始化：跳过代理解析、探测和配置。'
+        return 0
+    fi
+    if ! source "$PROXY_FILE"; then
+        _clear_proxy_state
+        echo '[ERROR] 代理不可用；请检查 IPOP，或设置 AFD_ALLOW_NO_PROXY=1 进行离线初始化。' >&2
+        return 1
+    fi
+}
 
 configure_user_home()
 {
@@ -139,7 +165,7 @@ if [[ "${1:-}" == "--inside-container" ]]; then
     echo "[INFO] Loading proxy..."
 
     # shellcheck disable=SC1090
-    source "$PROXY_FILE"
+    _load_proxy_file
 
     echo "[INFO] ip_addr=$ip_addr"
 
@@ -167,13 +193,13 @@ if [[ "${1:-}" == "--inside-container" ]]; then
     echo
     echo "[INFO] Configuring git proxy..."
 
-    git config --global --replace-all \
-        http.proxy \
-        "http://p_atlas:proxy%40123@${ip_addr}:8080"
-
-    git config --global --replace-all \
-        https.proxy \
-        "http://p_atlas:proxy%40123@${ip_addr}:8080"
+    if [[ "$AFD_ALLOW_NO_PROXY" == 1 ]]; then
+        git config --global --unset-all http.proxy || true
+        git config --global --unset-all https.proxy || true
+    else
+        git config --global --replace-all http.proxy "$http_proxy"
+        git config --global --replace-all https.proxy "$https_proxy"
+    fi
 
     git config --global --replace-all \
         http.sslVerify \
@@ -278,7 +304,7 @@ export AFD_HOME_NAME="$AFD_HOME_NAME"
 # Proxy
 # ============================================================================
 
-if [[ -f "$PROXY_FILE" ]]; then
+if [[ "\${AFD_ALLOW_NO_PROXY:-0}" != 1 && -f "$PROXY_FILE" ]]; then
     source "$PROXY_FILE"
 fi
 
@@ -364,11 +390,11 @@ EOF
 
     echo
     echo "git http.proxy:"
-    git config --global --get http.proxy || true
+    git config --global --get http.proxy | sed -E 's#(https?://)[^/@]*@#\1<credentials>@#' || true
 
     echo
     echo "git https.proxy:"
-    git config --global --get https.proxy || true
+    git config --global --get https.proxy | sed -E 's#(https?://)[^/@]*@#\1<credentials>@#' || true
 
     echo
     echo "git http.sslVerify:"
@@ -571,94 +597,113 @@ fi
 
 
 # =============================================================================
-# 3. 创建 proxy.sh
-# =============================================================================
-#
-# 已存在则不覆盖。
-#
-# proxy.sh 内容：
-#
-#   ip_addr
-#   http_proxy
-#   https_proxy
-#   no_proxy
-#   GIT_SSL_NO_VERIFY
-#
+# 3. 同步代理解析器与生成的代理配置
 # =============================================================================
 
-if [[ ! -f "$PROXY_FILE" ]]; then
+if [[ ! -f "$RESOLVE_DIR/resolve_proxy_ip.sh" ]]; then
+    echo "[ERROR] 缺少 $RESOLVE_DIR/resolve_proxy_ip.sh，请同步完整 scripts/ 目录。" >&2
+    exit 1
+fi
+# 重跑已部署的 create-container.sh 时，源和目标可能是同一文件。
+if [[ ! "$RESOLVE_DIR/resolve_proxy_ip.sh" -ef "$USER_HOME/resolve_proxy_ip.sh" ]]; then
+    cp -- "$RESOLVE_DIR/resolve_proxy_ip.sh" "$USER_HOME/resolve_proxy_ip.sh"
+fi
+chmod 755 "$USER_HOME/resolve_proxy_ip.sh"
 
-    echo
-    echo "[INFO] Creating proxy file:"
-    echo "       $PROXY_FILE"
+export PROXY_CACHE="${PROXY_CACHE:-$RESOLVE_DIR/.proxy_ip}"
+PROXY_ENDPOINT=''
+if [[ "$AFD_ALLOW_NO_PROXY" != 1 ]]; then
+    PROXY_ENDPOINT="$(bash "$RESOLVE_DIR/resolve_proxy_ip.sh" --quiet)" || exit 1
+    if [[ "$NETWORK_MODE" == port && "${PROXY_ENDPOINT%:*}" == 127.* ]]; then
+        echo '[ERROR] bridge 容器无法使用宿主机的127.x隧道；请使用host网络或显式指定容器可达的 PROXY_IP。' >&2
+        exit 1
+    fi
+fi
 
-    cat > "$PROXY_FILE" <<'EOF'
-#!/usr/bin/env bash
-
-export ip_addr=141.0.205.82
-
-export http_proxy="http://p_atlas:proxy%40123@$ip_addr:8080"
-export https_proxy="$http_proxy"
-
-export no_proxy="127.0.0.1,localhost,local,.local"
-
-export GIT_SSL_NO_VERIFY=1
-EOF
-
-    chmod 600 "$PROXY_FILE"
-
-    echo "[INFO] Proxy file created."
-
+# 模板带版本号；旧版、v1/v2和配置变化均会升级，已有内容先备份。
+_proxy_tmp="$(umask 077; mktemp "${PROXY_FILE}.XXXXXX")"
+{
+    printf '#!/usr/bin/env bash\nAFD_PROXY_TEMPLATE_VERSION=3\n'
+    printf '_afd_proxy_cache_default=%q\n' "$PROXY_CACHE"
+    printf 'export PROXY_CACHE="${PROXY_CACHE:-$_afd_proxy_cache_default}"\n'
+    printf '_afd_proxy_fallback=%q\n' "$PROXY_ENDPOINT"
+    cat <<'AFD_PROXY_EOF'
+# 每次加载重新解析；显式覆盖也必须经过同一解析器校验。
+_afd_generated_clear()
+{
+    ip_addr=''
+    unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY PIP_PROXY
+    unset AFD_PROXY_ENDPOINT AFD_PROXY_PORT
+}
+_afd_generated_setup()
+{
+    local here endpoint='' remaining started=$SECONDS budget="${AFD_RESOLVE_DEADLINE:-15}"
+    here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || return 1
+    endpoint="$(bash "$here/resolve_proxy_ip.sh" --quiet)" || endpoint=''
+    if [[ -z "$endpoint" && -z "${PROXY_IP:-}" && -z "${PROXY_PORT:-}" && -n "$_afd_proxy_fallback" ]]; then
+        if [[ "$budget" =~ ^[1-9][0-9]{0,4}$ ]] && (( budget <= 86400 )); then
+            remaining=$(( budget - (SECONDS - started) ))
+            if (( remaining > 0 )) && bash "$here/resolve_proxy_ip.sh" \
+                    --deadline "$remaining" --check "$_afd_proxy_fallback" --quiet; then
+                endpoint="$_afd_proxy_fallback"
+            fi
+        fi
+    fi
+    [[ -n "$endpoint" ]] || return 1
+    export ip_addr="${endpoint%:*}"
+    export AFD_PROXY_PORT="${endpoint##*:}" AFD_PROXY_ENDPOINT="$endpoint"
+export http_proxy="http://p_atlas:proxy%40123@${AFD_PROXY_ENDPOINT}"
+    export https_proxy="$http_proxy" HTTP_PROXY="$http_proxy" HTTPS_PROXY="$http_proxy"
+    export PIP_PROXY="$http_proxy"
+    export no_proxy="127.0.0.1,localhost,local,.local" NO_PROXY="127.0.0.1,localhost,local,.local"
+    export GIT_SSL_NO_VERIFY=1
+}
+_afd_generated_trace=0
+if [[ "$-" == *x* ]]; then
+    set +x
+    _afd_generated_trace=1
+fi
+if _afd_generated_setup; then
+    _afd_generated_status=0
 else
-
-    echo
-    echo "[INFO] Proxy file already exists:"
-    echo "       $PROXY_FILE"
-
-    echo "[INFO] Skip creation."
-
+    _afd_generated_clear
+    echo '[afd-proxy] 代理解析及 fallback 均失败，已清空代理环境变量。' >&2
+    _afd_generated_status=1
 fi
-
-
-# =============================================================================
-# 3.1 同步当前代理 IP
-# =============================================================================
-#
-# proxy.sh 已存在时也必须更新，因为代理机器重启后 IP 可能变化。
-# 默认使用 141.0.205.82，也可以在执行脚本时通过 PROXY_IP 覆盖：
-#
-#   PROXY_IP=141.2.x.x bash create_container.sh ...
-#
-# =============================================================================
-
-if [[ ! "$PROXY_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; then
-    echo "[ERROR] Invalid PROXY_IP: $PROXY_IP" >&2
-    exit 2
-fi
-
-if grep -qE '^export ip_addr=' "$PROXY_FILE"; then
-    sed -i "s/^export ip_addr=.*/export ip_addr=${PROXY_IP}/" "$PROXY_FILE"
+unset -f _afd_generated_setup _afd_generated_clear
+unset _afd_proxy_fallback _afd_proxy_cache_default
+if [[ "$_afd_generated_trace" == 1 ]]; then
+    unset _afd_generated_trace
+    set -x
 else
-    printf '\nexport ip_addr=%s\n' "$PROXY_IP" >> "$PROXY_FILE"
+    unset _afd_generated_trace
 fi
-
+if [[ "$_afd_generated_status" == 0 ]]; then
+    unset _afd_generated_status
+    return 0 2>/dev/null || exit 0
+fi
+unset _afd_generated_status
+return 1 2>/dev/null || exit 1
+AFD_PROXY_EOF
+} > "$_proxy_tmp"
+if [[ -f "$PROXY_FILE" ]] && cmp -s -- "$_proxy_tmp" "$PROXY_FILE"; then
+    rm -- "$_proxy_tmp"
+else
+    if [[ -f "$PROXY_FILE" ]]; then
+        cp -p -- "$PROXY_FILE" "${PROXY_FILE}.bak.$(date +%Y%m%d_%H%M%S).$$"
+    fi
+    chmod 600 "$_proxy_tmp"
+    mv -- "$_proxy_tmp" "$PROXY_FILE"
+fi
 chmod 600 "$PROXY_FILE"
-echo "[INFO] Proxy IP synchronized: ip_addr=$PROXY_IP"
-
 
 # =============================================================================
 # 4. Host 当前脚本加载 proxy
 # =============================================================================
 
-echo
-echo "[INFO] Loading proxy on host..."
-
-# shellcheck disable=SC1090
-source "$PROXY_FILE"
-
+_load_proxy_file
 export GIT_SSL_NO_VERIFY=1
-
-echo "[INFO] ip_addr=$ip_addr"
+echo "[INFO] Proxy endpoint: ${AFD_PROXY_ENDPOINT:-<offline>}"
 
 
 # =============================================================================
@@ -934,6 +979,9 @@ echo
 exec docker exec \
     --user root \
     --env "AFD_HOME_NAME=$AFD_HOME_NAME" \
+    --env "AFD_ALLOW_NO_PROXY=$AFD_ALLOW_NO_PROXY" \
+    --env "PROXY_CACHE=$PROXY_CACHE" \
     -it \
     "$CONTAINER_NAME" \
     bash "$SCRIPT_PATH" --inside-container
+

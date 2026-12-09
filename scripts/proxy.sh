@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 用法：source ./proxy.sh（不要 bash proxy.sh，否则变量无法保留）。
-# 默认代理 141.0.205.82:8080；IP 变化时可先 export PROXY_IP=新IP。
+# 自动解析当前代理 host:port；PROXY_IP / PROXY_PORT 只作为显式输入，仍需探测。
 # 用户名默认 p_atlas；密码隐藏输入，也可由 PROXY_PASSWORD 环境变量提供。
 # 再次 source 时复用当前终端中的认证信息，不需要重复输入。
 # 不启用 set -euo pipefail，避免改变调用者的 Shell 行为。
@@ -17,8 +17,12 @@ if [[ "$-" == *x* ]]; then
     _afd_proxy_trace=1
 fi
 
-# 保留此独立 export 行，兼容 create_container.sh 对 proxy.sh 的 IP 同步。
-export ip_addr="${PROXY_IP:-141.0.205.82}"
+_afd_proxy_clear()
+{
+    ip_addr=''
+    unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY PIP_PROXY
+    unset AFD_PROXY_ENDPOINT AFD_PROXY_PORT
+}
 
 _afd_proxy_encode()
 {
@@ -35,9 +39,14 @@ _afd_proxy_encode()
 
 _afd_proxy_setup()
 {
-    local port="${PROXY_PORT:-8080}" user="${PROXY_USER:-p_atlas}"
+    local port user="${PROXY_USER:-p_atlas}" here endpoint
     local password='' auth='' existing="${http_proxy:-${HTTP_PROXY:-}}"
     local insecure="${PROXY_INSECURE_SSL:-0}" encoded_user tool
+    here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || return 1
+    endpoint="$(bash "$here/resolve_proxy_ip.sh" --quiet)" || return 1
+    export ip_addr="${endpoint%:*}"
+    port="${endpoint##*:}"
+    export AFD_PROXY_ENDPOINT="$endpoint" AFD_PROXY_PORT="$port"
     for tool in git pip3; do
         command -v "$tool" >/dev/null 2>&1 || {
             echo "[ERROR] 未找到 $tool，请先安装。" >&2
@@ -115,7 +124,7 @@ _afd_proxy_setup()
 }
 
 if _afd_proxy_setup; then
-    unset -f _afd_proxy_setup _afd_proxy_encode
+    unset -f _afd_proxy_setup _afd_proxy_encode _afd_proxy_clear
     if [[ "$_afd_proxy_trace" == 1 ]]; then
         unset _afd_proxy_trace
         set -x
@@ -123,7 +132,8 @@ if _afd_proxy_setup; then
         unset _afd_proxy_trace
     fi
 else
-    unset -f _afd_proxy_setup _afd_proxy_encode
+    _afd_proxy_clear
+    unset -f _afd_proxy_setup _afd_proxy_encode _afd_proxy_clear
     if [[ "$_afd_proxy_trace" == 1 ]]; then
         unset _afd_proxy_trace
         set -x
@@ -139,8 +149,8 @@ fi
 # 如果代理配置完成后仍然无法联网：
 # 1. 检查宿主机上的 IPOP 是否正常启动。
 # 2. 确认 IPOP 的代理映射正常，监听地址和端口可用。
-# 3. 检查当前环境能否连接代理，例如 141.0.205.82:8080：
-#      nc -vz 141.0.205.82 8080
+# 3. 检查自动解析和代理探测：
+#      bash scripts/resolve_proxy_ip.sh --verify
 # 4. 检查 Shell、Git、pip 的代理/源配置，以及其他作用域和环境变量的覆盖。
 # 5. 如果只有 Git 失败，再排查 TLS 证书、动态库及 Git 配置来源。
 #
@@ -163,3 +173,4 @@ fi
 # 注意：IPOP 未启动或代理映射失效时，修改 Git/pip 配置通常无法解决问题。
 # TLS 证书错误与 EVP_md2/OPENSSL_x.y.z 动态库冲突不是同一类问题；
 # 关闭证书验证无法修复动态库版本冲突。
+

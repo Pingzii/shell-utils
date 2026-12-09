@@ -42,6 +42,8 @@ python3 -m unittest discover -s tests -v
 
 ## 专题文档
 
+- [代理自动解析与离线初始化](proxy.md)
+
 - [SSL 扫描与自动修复](afd_preflight.md)
 - [统一精度/性能测试、GSM8K 部署与服务发现](gsm8k.md)
 - [最新 vLLM / vLLM-Ascend 构建](vllm_build_latest.md)
@@ -51,3 +53,4 @@ python3 -m unittest discover -s tests -v
 - [绿区 Agent Serve 使用说明](green_zone_agent_serve_guide.md)
 
 历史运行记录中的其他机器绝对路径、实验输出目录和上游项目路径保持原意；执行仓库脚本时使用 `scripts/` 路径。
+

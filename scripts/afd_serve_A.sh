@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # 用途：启动 AFD Attention 角色；默认卡 0,1,2,3，API 端口 18000。
+# 默认上下文：18K（18432 tokens）；用 MAX_MODEL_LEN 环境变量可显式覆盖。
 # 执行位置：已安装 AFD 推理栈的 Ascend 容器内；以下命令从仓库根目录执行。
 # 使用示例（先在另一个终端启动 afd_serve_F.sh，且两端配置匹配）：
 #   bash scripts/afd_serve_A.sh
@@ -91,7 +92,7 @@ ATTN_DEVICES="${ATTN_DEVICES:-0,1,2,3}"
 ATTN_PORT="${ATTN_PORT:-18000}"
 AFD_HOST="${AFD_HOST:-127.0.0.1}"
 AFD_PORT="${AFD_PORT:-6239}"
-MAX_MODEL_LEN="${MAX_MODEL_LEN:-9216}"
+MAX_MODEL_LEN="${MAX_MODEL_LEN:-18432}"
 MAX_NUM_SEQS="${MAX_NUM_SEQS:-128}"
 ATTN_RANKS="${ATTN_RANKS:-4}"
 FFN_RANKS="${FFN_RANKS:-4}"

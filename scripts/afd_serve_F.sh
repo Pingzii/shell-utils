@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # 用途：启动 AFD FFN 角色；默认卡 4,5,6,7，API 端口 18010。
+# 默认上下文：18K（18432 tokens）；用 MAX_MODEL_LEN 环境变量可显式覆盖。
 # 执行位置：已安装 AFD 推理栈的 Ascend 容器内；以下命令从仓库根目录执行。
 # 使用示例（先启动本脚本，再在另一个终端启动 afd_serve_A.sh）：
 #   bash scripts/afd_serve_F.sh
@@ -89,7 +90,7 @@ FFN_DEVICES="${FFN_DEVICES:-4,5,6,7}"
 FFN_PORT="${FFN_PORT:-18010}"
 AFD_HOST="${AFD_HOST:-127.0.0.1}"
 AFD_PORT="${AFD_PORT:-6239}"
-MAX_MODEL_LEN="${MAX_MODEL_LEN:-9216}"
+MAX_MODEL_LEN="${MAX_MODEL_LEN:-18432}"
 MAX_NUM_SEQS="${MAX_NUM_SEQS:-128}"
 ATTN_RANKS="${ATTN_RANKS:-4}"
 FFN_RANKS="${FFN_RANKS:-4}"

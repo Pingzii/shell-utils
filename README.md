@@ -96,6 +96,7 @@ bash scripts/afd_serve_A.sh
 
 | 开关 | 默认 | 另一种选择 |
 | --- | --- | --- |
+| 最大上下文 | `MAX_MODEL_LEN=18432`，18K tokens | 用 `MAX_MODEL_LEN` 显式覆盖 |
 | gate 计算位置 | `GATE_ON_ATTENTION=false`，在 FFN | `true` 放到 Attention |
 | 图 / eager | `ENFORCE_EAGER=0`，FULL_DECODE_ONLY | `--enforce-eager` 或 `ENFORCE_EAGER=1` |
 | DBO | `DBO=0` | `DBO=1`；阈值 `DBO_DEC=32 DBO_PRE=512` |
@@ -122,12 +123,12 @@ bash scripts/test_openai_api.sh 18000
 # GSM8K 精度
 bash scripts/aisbench_run.sh accuracy --port 18000
 
-# 显式选择一组能装进当前默认9216上下文的小性能负载
+# 显式选择一组较小的性能负载
 bash scripts/aisbench_run.sh perf --port 18000 \
   --input-len 4096 --output-len 512 --concurrency 32 --request-count 128
 ```
 
-性能默认值是输入16384 / 输出1024 / 并发128 / 请求128；服务的 `MAX_MODEL_LEN` 必须大于输入+输出，并为 chat template 留余量。它不能直接套用启动脚本默认的9216上下文。
+性能默认值是输入16384 / 输出1024 / 并发128 / 请求128；A/F 启动脚本默认 `MAX_MODEL_LEN=18432`（18K）。目标输入+输出为17408，剩余1024 tokens 用于额外开销；实际输入还受 tokenizer / chat template 影响，超出预算时应提高两端的 `MAX_MODEL_LEN`。
 
 `aisbench_run.sh --prepare-only` 仍会发现服务、可能安装包、部署数据并改配置，只跳过正式测试。结果默认写到 `outputs/aisbench_<模式>_<时间>_<PID>/`，可用 `AISBENCH_WORK_DIR` 覆盖。一次共享安装上的评测配置会被改写，不要并行运行多个配置写入。
 

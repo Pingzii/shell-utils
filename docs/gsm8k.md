@@ -89,7 +89,7 @@ synthetic_config = {
 
 精度模式使用 `ignore_eos=False`，允许模型正常结束；性能模式使用 `ignore_eos=True`，避免 EOS 导致输出提前结束。两种模式仍保持 `stream=False`。性能输出1024对应目标输出上限，实际 OutputTokens 以报告为准。
 `Type=string` 的输入长度是合成数据配置值，经过 tokenizer 和 chat template 后实际 InputTokens 可能不同，以性能报告为准。
-默认性能场景为 16K 输入 / 1K 输出（16384 / 1024），请求数和并发数均为128。服务端 max-model-len 必须容纳实际输入、chat template 开销与目标输出；仅输入与输出之和已为17408，仓库 A/F 启动脚本默认的9216不足以运行该场景，启动服务前须调整。
+默认性能场景为 16K 输入 / 1K 输出（16384 / 1024），请求数和并发数均为128。仓库 A/F 启动脚本默认 MAX_MODEL_LEN=18432（18K tokens）；目标输入与输出之和为17408，剩余1024 tokens。实际输入还受 tokenizer / chat template 影响，服务端 max-model-len 必须容纳实际输入和目标输出；预算不足时，通过 MAX_MODEL_LEN 同时调整 A/F 两端。
 脚本在启动评测前（含 `--prepare-only`）打印提醒：框架模型启动脚本中的 `--max-model-len`（最大上下文长度）必须大于 Lin + Lout，并为 chat template 和特殊 token 预留足够余量。性能模式会按实际参数打印 Lin、Lout 及两者之和，默认是 `16384 + 1024 = 17408` tokens；调整输入或输出参数后，提醒中的数值同步更新。
 若输出被截断，应先检查预算，不能直接判为模型精度下降。
 

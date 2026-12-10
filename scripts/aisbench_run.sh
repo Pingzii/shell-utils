@@ -10,7 +10,7 @@
 #   bash scripts/aisbench_run.sh perf /mnt/share/weight/DeepSeek-V4-Flash DeepSeek-V4-Flash 18000 4096 512 32 128
 # --prepare-only 只跳过正式测试，仍访问服务、可能安装 AISBench、改共享配置和 .bashrc。
 # accuracy 默认输出2048；perf 默认输入16384/输出1024/并发128/请求128。
-# 服务 max-model-len 须大于输入+输出并预留模板开销；默认启动脚本的9216不足以跑默认16K性能负载。
+# A/F 默认上下文18432（18K）；默认性能负载目标输入+输出为17408，仍需核实实际 token/模板开销。
 # 输出：outputs/aisbench_<模式>_<时间>_<PID>/（可用 AISBENCH_WORK_DIR 覆盖）。
 # 会修改当前安装的 AISBench 配置、备份原文件；同一安装不要并行运行配置写入。
 #

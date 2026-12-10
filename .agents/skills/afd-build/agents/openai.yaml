@@ -1,0 +1,4 @@
+interface:
+  display_name: "afd-build"
+  short_description: "Build or verify an AFD vLLM Ascend stack using existing scri"
+  default_prompt: "Use $afd-build with my shell-utils checkout and report verified results and blockers."

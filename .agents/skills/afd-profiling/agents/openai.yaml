@@ -1,0 +1,4 @@
+interface:
+  display_name: "afd-profiling"
+  short_description: "Collect and interpret AFD Attention/FFN profiling evidence w"
+  default_prompt: "Use $afd-profiling with my shell-utils checkout and report verified results and blockers."

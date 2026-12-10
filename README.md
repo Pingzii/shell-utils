@@ -2,13 +2,19 @@
 
 面向 Linux / Ascend 环境的容器初始化、AFD 构建与启动、AISBench 评测和诊断工具集。
 
-**先按任务选脚本，再读该脚本开头的使用示例。** 下文命令都从仓库根目录执行；示例中的镜像名、IP、模型路径和目录名需要按实际环境替换。Shell 工具使用 Bash，只有服务发现辅助工具直接使用 Python。
+**先按任务选脚本，再读该脚本开头的使用示例。** 下文命令都从仓库根目录执行；示例中的镜像名、IP、模型路径和目录名需要按实际环境替换。Shell 工具使用 Bash；服务发现、Agent 运行记录和静态校验工具使用 Python。
+
+## Agent 端到端部署
+
+新增 **`afd-e2e` 主 skill + 6 个专业 skill**，位于 [`.agents/skills/`](.agents/skills/afd-e2e/SKILL.md)。Agent 按环境检查 → 容器 → 构建 → A/F 服务/API → 精度 → 性能 → 按需 Profiling 推进；精度未通过会阻断正式性能验收。
+
+参见 [架构、加载方式与完整调用示例](docs/agent-skills.md)、[现有工具与 Gap 映射](docs/agent-capabilities.md)。[运行记录工具](scripts/agent_run.py) 只管理阶段证据、门禁和报告，不执行远程部署。当前脚本的 TLS、force 清理、资源隔离和流式评测限制均已明确记录，不会因加载 skill 而自动获得授权。
 
 ## 目录与运行约定
 
 ```text
 README.md   工具索引、常用流程、agent 调用说明
-scripts/    18 个工具脚本，每个文件开头有用途、前提和示例
+scripts/    容器、构建、服务、评测及 Agent 记录/校验工具
 docs/       专题指南与历史实验/交接说明
 datasets/   GSM8K 压缩包、校验清单和许可，精度测试需要保留
 tests/      不依赖真实 NPU 的回归测试
@@ -48,6 +54,9 @@ tests/      不依赖真实 NPU 的回归测试
 | [discover_vllm_model.py](scripts/discover_vllm_model.py) | 发现真实服务端口、模型名和本机权重路径 | 可访问服务的环境 / `python3` | stdout JSON，失败信息在 stderr；不安装或修改服务 |
 | [install_gsm8k.sh](scripts/install_gsm8k.sh) | 校验并部署内置 GSM8K，不联网下载数据 | AISBench 环境 / `bash` | `ais_bench/datasets/gsm8k/`，不同旧数据先备份 |
 | [test_openai_api.sh](scripts/test_openai_api.sh) | OpenAI 兼容模型列表与聊天接口冒烟检查 | 可访问 Attention API 的环境 / `bash` | 回复、finish_reason、usage；不是精度/性能基准 |
+| [afd_prof_run.sh](scripts/afd_prof_run.sh) | 启用 plugin profiler 并启动一个 AFD 角色 | NPU 容器 / `bash` | 先 F 后 A；`--print` 只预览，不创建目录或启动服务 |
+| [prof_env_attn.sh](scripts/prof_env_attn.sh) / [prof_env_ffn.sh](scripts/prof_env_ffn.sh) | 分别设置 A/F profiler 环境 | 实际启动角色的 shell / `source` | 共用 `prof_env.sh`；参数化根目录、schedule，不修改已运行 worker |
+| [parse_profiles.py](scripts/parse_profiles.py) | 离线 analyse、产物和数量检查 | 匹配 torch_npu 的容器 / `python3` | `--check-only` 无 NPU 导入；缺侧/缺产物/空产物/数量不符返回非零 |
 | [vllm_build_latest.sh](scripts/vllm_build_latest.sh) | 构建两个上游 main，作为独立对照栈 | 专用 Ascend 容器 / `bash` | 替换当前 Python 的 vLLM/vLLM-Ascend，不装 afd-plugin |
 | [deploy_green_zone_agent.sh](scripts/deploy_green_zone_agent.sh) | 部署 Claude Code 与 inference-toolkit | 绿区 Linux arm64 / root 或有对应写权限 + `bash` | 工具安装、工作区、Claude 配置和持久化 Key；默认还会修改 hosts |
 
@@ -202,6 +211,10 @@ bash scripts/aisbench_run.sh perf --port 18000 \
 ```bash
 python3 -m unittest discover -s tests -v
 
+# Agent skill 静态验证（本地检查环境需 PyYAML）与门禁行为
+python3 scripts/validate_agent_skills.py
+python3 -m unittest discover -s tests -p 'test_agent_run.py' -v
+
 # 只跑服务发现与 AISBench 测试
 python3 -m unittest discover -s tests -p 'test_gsm8k_benchmark.py' -v
 ```
@@ -213,6 +226,8 @@ Windows 需安装 Git Bash，并将 `BASH_FOR_TEST` 指向其可执行文件，�
 | [test_gsm8k_benchmark.py](tests/test_gsm8k_benchmark.py) | 模型发现、精度/性能配置、参数兼容 |
 | [test_gsm8k_deploy.py](tests/test_gsm8k_deploy.py) | 数据包校验、部署与安装路径 |
 | [test_fetch_wheel.py](tests/test_fetch_wheel.py) | wheel 截断/超时续传、缓存校验与构建安装顺序 |
+| [test_agent_run.py](tests/test_agent_run.py) | 阶段依赖、精度门禁、profiler 污染、证据路径、冻结配置和结果记录 |
+| [test_profiling.py](tests/test_profiling.py) | 采集环境与无副作用预览、启动参数/退出码、离线解析和缺失产物检查；不执行 NPU |
 | [test_preflight.py](tests/test_preflight.py) | SSL 扫描和构建前检查 |
 | [test_proxy.py](tests/test_proxy.py) | 代理解析、探测和容器初始化 |
 | [test_shell_utils_deploy.py](tests/test_shell_utils_deploy.py) | 真实 Git 部署、旧目录备份迁移、凭据保留、pull 与失败恢复 |
@@ -228,6 +243,7 @@ Windows 需安装 Git Bash，并将 `BASH_FOR_TEST` 指向其可执行文件，�
 - [AISBench、GSM8K 与服务发现](docs/gsm8k.md)
 - [上游最新栈构建](docs/vllm_build_latest.md)
 - [AFD 性能运行手册](docs/afd_deepseek_v4_perf_green_runbook.md)
+- [AFD / 原生 vLLM Profiling 采集与离线解析](docs/profiling.md)
 - [DeepSeek-V4.1 验证指南](docs/DEEPSEEK_V41_AFD_TEST_GUIDE.md)
 - [DeepSeek-V4.1 交接说明](docs/DEEPSEEK_V41_HANDOFF_TO_QINGYUAN.md)
 - [绿区 Agent 部署说明](docs/green_zone_agent_serve_guide.md)

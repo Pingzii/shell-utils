@@ -1,0 +1,4 @@
+interface:
+  display_name: "afd-e2e"
+  short_description: "Plan and carry out AFD deployment on Ascend using shell-util"
+  default_prompt: "Use $afd-e2e with my shell-utils checkout and report verified results and blockers."

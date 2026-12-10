@@ -1,0 +1,86 @@
+{
+  "skills": [
+    "afd-e2e",
+    "afd-container",
+    "afd-build",
+    "afd-serve",
+    "afd-accuracy",
+    "afd-performance",
+    "afd-profiling"
+  ],
+  "commands": {
+    "create_container.sh": [],
+    "proxy.sh": [],
+    "resolve_proxy_ip.sh": [
+      "--no-cache",
+      "--deadline"
+    ],
+    "detect_soc.sh": [],
+    "afd_preflight.sh": [
+      "--json",
+      "--no-net",
+      "--timeout",
+      "--container"
+    ],
+    "afd_ssl_fix.sh": [
+      "--state-dir"
+    ],
+    "fetch_whl.sh": [],
+    "afd_build_and_compile.sh": [
+      "--preflight-only",
+      "--force"
+    ],
+    "afd_serve_A.sh": [
+      "--enforce-eager"
+    ],
+    "afd_serve_F.sh": [
+      "--enforce-eager"
+    ],
+    "discover_vllm_model.py": [
+      "--host",
+      "--port",
+      "--model",
+      "--model-path"
+    ],
+    "install_gsm8k.sh": [
+      "--required",
+      "--package-dir"
+    ],
+    "aisbench_run.sh": [
+      "--host",
+      "--port",
+      "--model",
+      "--model-path",
+      "--max-out-len",
+      "--input-len",
+      "--output-len",
+      "--request-count",
+      "--concurrency"
+    ],
+    "agent_run.py": [
+      "--run",
+      "--config",
+      "--phase",
+      "--result",
+      "--action",
+      "--scope",
+      "--evidence"
+    ],
+    "prof_env.sh": [],
+    "prof_env_attn.sh": [],
+    "prof_env_ffn.sh": [],
+    "afd_prof_run.sh": [
+      "--print",
+      "--serve-script"
+    ],
+    "parse_profiles.py": [
+      "--layout",
+      "--sides",
+      "--expected-traces-per-side",
+      "--trace-dir-pattern",
+      "--require",
+      "--check-only",
+      "--summary"
+    ]
+  }
+}

@@ -2,3 +2,6 @@
 **/.proxy_ip.*
 **/.proxy_auth
 **/.proxy_auth.*
+/runs/
+__pycache__/
+*.pyc

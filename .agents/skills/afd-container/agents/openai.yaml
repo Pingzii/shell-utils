@@ -1,0 +1,4 @@
+interface:
+  display_name: "afd-container"
+  short_description: "Inspect an Ascend host and create or reuse an AFD container"
+  default_prompt: "Use $afd-container with my shell-utils checkout and report verified results and blockers."

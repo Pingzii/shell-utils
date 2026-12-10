@@ -1,0 +1,4 @@
+interface:
+  display_name: "afd-serve"
+  short_description: "Deploy or reuse AFD Attention and FFN services and verify th"
+  default_prompt: "Use $afd-serve with my shell-utils checkout and report verified results and blockers."

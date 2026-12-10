@@ -1,0 +1,87 @@
+# AFD Agent Skills：从部署目标到可追溯验收
+
+体系为 **1个端到端主skill + 6个可独立使用的专业skill**。Agent按需读取说明，使用当前harness的终端/文件工具执行现有Shell Utils；不假设跨skill函数调用、常驻调度服务或SSH能力。
+
+```mermaid
+flowchart TD
+    U[用户目标与授权] --> E[afd-e2e 编排与阶段门禁]
+    E --> C[afd-container P0/P1]
+    C --> B[afd-build P2]
+    B --> S[afd-serve P3/P4]
+    S --> A[afd-accuracy P5]
+    A -->|达标| P[afd-performance P6]
+    A -->|失败或缺阈值| X[停止后续验收并保留证据]
+    P -->|请求或异常| T[afd-profiling P7]
+    P --> R[P8 报告]
+    T --> R
+    X --> R
+    E -.记录.-> L[agent_run.py 本地账本]
+```
+
+## 职责和入口
+
+| Skill | 独立使用的问题 | 核心决策 |
+| --- | --- | --- |
+| [afd-e2e](../.agents/skills/afd-e2e/SKILL.md) | 多阶段部署 | 规划、复核复用证据、失败停止并报告 |
+| [afd-container](../.agents/skills/afd-container/SKILL.md) | 容器创建/复用 | 实际SOC、owner/资源、固定挂载是否适合 |
+| [afd-build](../.agents/skills/afd-build/SKILL.md) | 构建或复用 | 安装身份而非stamp，TLS/force授权，算子/库实测 |
+| [afd-serve](../.agents/skills/afd-serve/SKILL.md) | 双端生成 | 配置、F先A后、握手、最终非空content |
+| [afd-accuracy](../.agents/skills/afd-accuracy/SKILL.md) | 精度验收 | 用户阈值、样本、baseline/容差 |
+| [afd-performance](../.agents/skills/afd-performance/SKILL.md) | 吞吐与时延 | 精度先通过、profiler-off、stream/token口径一致 |
+| [afd-profiling](../.agents/skills/afd-profiling/SKILL.md) | 瓶颈证据 | 按版本发现接口，核对窗口/时钟，区分观察与假设 |
+
+每个skill包含输入、前置、流程、真实命令、验收、失败处理、授权与输出。共享细节在 `afd-e2e/references/`，现有工具及缺口见[能力盘点](agent-capabilities.md)。
+
+## 安装或加载
+
+克隆完整仓库，保留 scripts/docs/datasets/.agents/skills，不只复制SKILL.md。支持项目级 `.agents/skills` 的harness按其发现机制加载；否则提供仓库内SKILL.md的绝对路径，由Agent直接读取。
+若环境支持 `$CODEX_HOME/skills`，可安装七个目录的符号链接；同名入口存在就停，不覆盖其他skill。下面只供选择执行，本次未改用户全局安装：
+
+```bash
+export SHELL_UTILS_ROOT="$(pwd -P)"  # 在完整仓库根目录
+SKILL_DEST="${CODEX_HOME:-$HOME/.codex}/skills"
+mkdir -p "$SKILL_DEST"
+for name in afd-e2e afd-container afd-build afd-serve afd-accuracy afd-performance afd-profiling; do
+    if [ -e "$SKILL_DEST/$name" ] || [ -L "$SKILL_DEST/$name" ]; then
+        printf 'Skill already exists: %s\n' "$name" >&2
+        exit 1
+    fi
+done
+for name in afd-e2e afd-container afd-build afd-serve afd-accuracy afd-performance afd-profiling; do
+    ln -s "$SHELL_UTILS_ROOT/.agents/skills/$name" "$SKILL_DEST/$name"
+done
+```
+
+实际命令仍在 SHELL_UTILS_ROOT 运行；相对参考以仓库内真实skill路径解析。若harness从安装链接解析，应读取仓库对应文件。Windows可直接提供源文件绝对路径，不要求管理员符号链接。
+`agents/openai.yaml` 只提供UI名称/默认提示；没有禁用自动发现，也不承担执行或相互调用。高风险动作仍需明确授权。
+
+## 完整调用示例
+
+> 使用 $afd-e2e。shell-utils在 /home/my_afd/shell-utils。目标本机A5、DSV4 Flash、4A4F、CAMP2P、BF16、gate在FFN、DBO off、Graph。优先复用已有容器 my-afd。权重/checkpoint和三仓版本按附带配置。GSM8K全量1319题，合格线与基线容差按我提供的验收文件。测8192/32、全局并发32/64/128，每点3次；异常再profiling。先检查资源；停服、force或关闭TLS前列出具体动作和范围。
+
+Agent执行闭环：
+
+1. 加载主skill，检查宿主/镜像/实际设备、权限和端口；从已有记录补上下文，未知checkpoint/精度标准须补齐。
+2. 新建run，按需加载专业说明；复用容器/构建也核对当前身份，不能只看目录存在。
+3. 遇到build/preflight内部关闭TLS时提出具体例外授权或安全改进；无授权就blocked并报告。
+4. F先启动、A随后加入，最终确认双端与connector；API模型名和最终回答通过后才跑GSM8K。
+5. 提取真实评分并应用用户标准；失败保留样本并停止P6。通过后串行扫并发，保存profiler-off原始轮次。
+6. 性能异常时按[Profiling指南](profiling.md)选择AFD schedule或原生vLLM HTTP控制，单独采集/解析；按版本核实窗口与rank证据，不污染P6或冒称归因完成。
+7. P8报告记录通过/失败/未请求、版本、干预、产物和剩余问题。
+
+配置模板见 [agent-skills.example.json](agent-skills.example.json)，账本命令和JSON格式见[运行契约](../.agents/skills/afd-e2e/references/run-contract.md)。
+账本实际约束阶段依赖、精度、样本量、profiler污染、attempt和冻结配置；**不鉴别设备证据真实性，不授予操作权限**。
+
+独立调用也可直接说“使用 $afd-build 核对现有产物能否复用”“使用 $afd-accuracy 按所给阈值验收”“使用 $afd-profiling 分析已有A/F trace”。独立性能任务仍须复核前置精度证据。
+
+## 检查与边界
+
+```bash
+python3 scripts/validate_agent_skills.py
+python3 -m unittest discover -s tests -p 'test_agent_run.py' -v
+python3 -m unittest discover -s tests -v
+```
+
+静态检查核对七个frontmatter/UI、引用和已登记脚本参数；单测验证门禁与记录行为。这些不证明Agent已在真实harness完成部署。
+本次执行结果、原基线失败对照和验证边界见[本地验证记录](agent-skills-validation.md)。
+本次仅本地建设skill体系；没有连接116/125/126、创建/删除容器或启动AFD/NPU服务，也未修改已有部署脚本。实际设备、模型支持、精度和性能仍需按流程取证。

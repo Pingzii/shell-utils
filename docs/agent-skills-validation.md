@@ -1,0 +1,42 @@
+# Agent Skills 本地验证记录
+
+日期：2026-12-10。基于 shell-utils `d6fec2d`，工作分支 `codex/afd-agent-skills`。
+环境：Windows、Python 3.12.3、Git Bash、PyYAML 6.0.2；没有使用 NPU。
+
+| 检查 | 结果 | 范围 |
+| --- | --- | --- |
+| skill-creator quick_validate | 7/7通过 | 七个SKILL.md的frontmatter和命名 |
+| validate_agent_skills.py | 通过 | 七个UI元数据、相对引用、真实脚本路径和登记参数 |
+| Bash语法 | 通过 | 17个原有Shell文件及18个文档Bash命令块；仅bash -n，未执行部署 |
+| Ruff check/format | 通过 | 新增的两个Python工具和测试模块 |
+| 门禁行为单测 | 11/11通过 | 精度/样本/基线限制、上游阻断、profiler污染、模拟证据拒绝、重试、配置冻结、锁、路径/凭据和报告 |
+| CLI路径 | 通过 | 临时目录中init→record→report，重复init被拒绝；全部为模拟证据 |
+| 完整测试（原基线） | 118项：110通过、7失败、1错误 | 独立未修改的d6fec2d worktree |
+| 完整测试（本次改动） | 129项：121通过、7失败、1错误 | 原有失败项身份与基线逐项一致；新增11项全部通过 |
+| git diff --check | 通过 | 新增和修改文件 |
+
+## 原基线已有失败
+
+- `test_container_resource_copy_includes_archive_helper_and_metadata`：测试按已不存在的注释锚点提取脚本，setup报错。
+- `test_proxy.py` 的7项：bridge loopback、无效地址、初始化/重复初始化、offline别名、旧模板迁移和refresh状态。部分fixture未满足当前脚本要求的完整服务启动器目录；不将全部归因于Windows。
+
+本次不修改这些已有测试或生产部署脚本。独立基线对照确认本次没有新增失败；不能宣称全仓测试全绿。
+
+最初Windows的core.autocrlf转换改变了`GSM8K.LICENSE`字节，导致额外hash及accuracy相关失败。验证时恢复为Git原始字节，再在同条件下对照；未修改许可证内容、hash清单或校验规则。
+
+## 未执行与不能推导的结论
+
+没有连接116/125/126，没有创建/删除容器、占用NPU、启动AFD、跑真实精度/性能或采集Profiler。
+没有把模拟账本的hardware标签当作设备证据；没有声称新Agent已在真实harness自主完成端到端部署。
+运行记录工具只检查结构化门禁和文件存在，证据内容真实性及具体授权仍由执行Agent核实。
+现有脚本TLS、版本pin、服务生命周期、流式指标和Profiler的Gap见[能力映射](agent-capabilities.md)。
+
+## Profiling 增量验证
+
+随后根据用户提供的AFD采集/解析脚本和vLLM-Ascend官方服务Profiling指南，补入角色环境、单角色启动与离线analyse入口，并更新skill。
+
+- 新增 `tests/test_profiling.py`：12项通过；验证source导出、无副作用print、参数/退出码、旧目录保护、缺侧/缺trace/空产物/数量失配、analyse未产物或异常、无需NPU导入的check-only及summary不覆盖。
+- 原11项账本门禁测试重新执行全部通过；新增/修改Python的Ruff check/format通过。
+- 全部21个Shell脚本和相关文档Bash示例通过语法检查；七个skill的格式/引用/登记脚本参数检查通过。
+- 上表的129项全仓记录是Profiling增量前的结果；增量本轮运行的是上述定向测试，不将其冒充新一轮全仓通过。
+- 未执行真实vLLM/AFD服务、start/stop HTTP请求或NPU analyse；解析测试使用临时目录和替代analyse函数。

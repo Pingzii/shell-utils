@@ -115,7 +115,7 @@ synthetic_config = {
 
 ## 旧入口兼容
 
-`aisbench_gsm8k.sh` 和 `aisbench_synthetic_gen.sh` 仅转发到统一脚本，不再各自维护测试逻辑。
+统一使用 `aisbench_test.sh accuracy` 或 `aisbench_test.sh perf`；旧 synthetic 的 7 位置参数已并入 perf 入口。
 原有 GSM8K 位置参数 `accuracy|perf 模型路径 模型名 端口 [输出长度]` 仍可用，但 perf 现为合成数据性能场景。
 原 synthetic 的七个位置参数 `模型路径 模型名 端口 输入长度 输出长度 并发数 请求数` 也继续兼容。
 

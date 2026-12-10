@@ -32,8 +32,8 @@
 # Host 侧：
 #   1. 创建 /home/<目录名>
 #   2. 准备代理（三层，只有一份实现）：
-#        /home/<目录名>/shell-utils/proxy.sh            实现（解析/凭据/pip/git/TLS）
-#        /home/<目录名>/shell-utils/resolve_proxy_ip.sh 地址解析器
+#        /home/<目录名>/shell-utils/scripts/proxy.sh            实现（解析/凭据/pip/git/TLS）
+#        /home/<目录名>/shell-utils/scripts/resolve_proxy_ip.sh 地址解析器
 #        /home/<目录名>/proxy.sh                        10 行转发壳（本脚本生成）
 #      已有实现不会被覆盖；旧的"写死 IP"版 proxy.sh 会先备份再换成壳。
 #   3. source proxy.sh
@@ -58,7 +58,7 @@
 #   7. 自动 cd /home/<目录名>
 #   8. 进入交互式 bash
 #
-# 凭据：首次在交互终端里 source 一次 /home/<目录名>/shell-utils/proxy.sh
+# 凭据：首次在交互终端里 source 一次 /home/<目录名>/shell-utils/scripts/proxy.sh
 # （密码隐藏输入，存 .proxy_auth, 600），之后宿主和容器都不用再输。
 # 非交互环境用 PROXY_PASSWORD=<密码> 传入（不会被落盘）。
 #
@@ -89,7 +89,7 @@ fi
 # =============================================================================
 
 # 代理地址不在本脚本里解析：$PROXY_FILE 只是一个"转发壳"，真正的解析/认证/TLS
-# 都在 <USER_HOME>/shell-utils/proxy.sh（实现）里，由它调同目录的
+# 都在 <USER_HOME>/shell-utils/scripts/proxy.sh（实现）里，由它调同目录的
 # resolve_proxy_ip.sh 取 HOST:PORT（隧道场景是 18080，不是 8080）。
 # 启动时不再探测代理，避免把 15s 的解析预算花在建容器之前。
 RESOLVE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -548,7 +548,7 @@ fi
 # 3. 准备代理：实现 + 解析器 + 转发壳
 # =============================================================================
 #
-# 只有一份实现：<USER_HOME>/shell-utils/proxy.sh
+# 只有一份实现：<USER_HOME>/shell-utils/scripts/proxy.sh
 #   - 地址解析、凭据、pip/git 配置、TLS 策略都在里面；
 #   - 同目录的 resolve_proxy_ip.sh 负责 SSH_CLIENT → 隧道 → 缓存 的解析。
 #
@@ -651,7 +651,7 @@ _install_proxy_impl()
     fi
     if grep -q '^_afd_proxy_impl=' "$src"; then
         echo "[ERROR] 同目录的 proxy.sh 只是转发壳，不是实现。" >&2
-        echo "        请把真正的 proxy.sh 放到 ${USER_HOME}/shell-utils/ 后再运行。" >&2
+        echo "        请把真正的 proxy.sh 放到 ${USER_HOME}/shell-utils/scripts/ 后再运行。" >&2
         return 1
     fi
     _install_file "$src" "$impl" 644 '代理实现'

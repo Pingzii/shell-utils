@@ -31,6 +31,8 @@ usage() {
     echo "端口默认自动发现；多个服务时再用 --port 选择。"
     echo "性能参数：--input-len N --output-len N --request-count N --concurrency N（默认16384/1024/128/128）"
     echo "兼容：bash $0 accuracy|perf 模型路径 模型名 端口 [输出长度]"
+    echo "性能兼容：bash $0 perf 模型路径 模型名 端口 输入长度 输出长度 并发数 请求数"
+    echo "省略模式时，完整的 7 位置参数自动选择 perf；命名参数可在其后覆盖。"
 }
 need_value() {
     if [[ $# -lt 2 || -z "$2" || "$2" == --* ]]; then
@@ -38,13 +40,26 @@ need_value() {
         exit 2
     fi
 }
-if [[ "${1:-}" == accuracy || "${1:-}" == perf ]]; then MODE="$1"; shift; fi
+MODE_EXPLICIT=0
+if [[ "${1:-}" == accuracy || "${1:-}" == perf ]]; then MODE="$1"; MODE_EXPLICIT=1; shift; fi
 if [[ $# -gt 0 && "$1" != --* && "$1" != -h ]]; then
     if [[ "$1" =~ ^[0-9]+$ ]]; then
         HOST_PORT="$1"; shift
     elif [[ $# -ge 3 && "$2" != --* && "$3" != --* ]]; then
         MODEL_PATH="$1"; MODEL_NAME="$2"; HOST_PORT="$3"; shift 3
-        if [[ $# -gt 0 && "$1" != --* ]]; then MAX_OUT_LEN="$1"; OUTPUT_LEN="$1"; shift; fi
+        if [[ $# -ge 4 && "$1" != -* && "$2" != -* && "$3" != -* && "$4" != -* ]]; then
+            # 旧 synthetic 7 位置参数：路径、模型、端口、输入、输出、并发、请求数。
+            if [[ "$MODE" != perf && "$MODE_EXPLICIT" == 1 ]]; then
+                echo '[ERROR] 7 位置参数仅用于 perf，不能与 accuracy 一起使用。' >&2
+                exit 2
+            fi
+            MODE=perf
+            INPUT_LEN="$1"; OUTPUT_LEN="$2"; CONCURRENCY="$3"; REQUEST_COUNT="$4"
+            PERF_OPTIONS=1
+            shift 4
+        elif [[ $# -gt 0 && "$1" != --* ]]; then
+            MAX_OUT_LEN="$1"; OUTPUT_LEN="$1"; shift
+        fi
     else
         usage >&2; exit 2
     fi

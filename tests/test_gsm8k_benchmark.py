@@ -413,7 +413,7 @@ class BenchmarkIntegrationTests(unittest.TestCase):
         self.assertEqual(metadata["model_name"], "service-alias")
 
     def test_legacy_arguments_and_perf_mode_ignore_eos(self):
-        result = self.run_benchmark(["perf", self.weights, "service-alias", self.port], entry="aisbench_gsm8k.sh")
+        result = self.run_benchmark(["perf", self.weights, "service-alias", self.port])
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("BENCH_ARGS=", result.stdout)
         self.assertIn("--models vllm_api_general_chat", result.stdout)
@@ -477,21 +477,39 @@ class BenchmarkIntegrationTests(unittest.TestCase):
 
     def test_legacy_synthetic_arguments_forward_to_the_unified_implementation(self):
         result = self.run_benchmark([self.weights, "service-alias", self.port, "4096", "64", "32", "256"],
-                                    entry="aisbench_synthetic_gen.sh")
+                                    entry="aisbench_test.sh")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.synthetic_values()["RequestCount"], 256)
         self.assertEqual(ast.literal_eval(values(self.config.read_text(encoding="utf-8"))["batch_size"]), 32)
         self.assertIn("--datasets synthetic_gen", result.stdout)
 
-    def test_new_synthetic_wrapper_arguments_are_not_mistaken_for_legacy_positions(self):
-        result = self.run_benchmark([self.port, "--input-len", "4096", "--output-len", "64",
-                                     "--request-count", "256"], entry="aisbench_synthetic_gen.sh")
+    def test_explicit_perf_legacy_positions_allow_named_overrides(self):
+        result = self.run_benchmark(["perf", self.weights, "service-alias", self.port,
+                                     "4096", "64", "32", "256",
+                                     "--output-len", "128", "--prepare-only"])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        config = self.synthetic_values()
+        self.assertEqual(config["RequestCount"], 256)
+        self.assertEqual(config["StringConfig"]["Input"]["Params"]["MinValue"], 4096)
+        self.assertEqual(config["StringConfig"]["Output"]["Params"]["MinValue"], 128)
+        self.assertEqual(ast.literal_eval(values(self.config.read_text(encoding="utf-8"))["batch_size"]), 32)
+
+    def test_accuracy_rejects_legacy_synthetic_positions(self):
+        before = self.config.read_bytes()
+        result = self.run_benchmark(["accuracy", self.weights, "service-alias", self.port,
+                                     "4096", "64", "32", "256"])
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(self.config.read_bytes(), before)
+
+    def test_named_perf_arguments_are_not_mistaken_for_legacy_positions(self):
+        result = self.run_benchmark(["perf", self.port, "--input-len", "4096", "--output-len", "64",
+                                     "--request-count", "256"], entry="aisbench_test.sh")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.synthetic_values()["StringConfig"]["Output"]["Params"]["MinValue"], 64)
 
     def test_accuracy_keeps_the_synthetic_configuration_unchanged(self):
         before = self.synthetic.read_bytes()
-        result = self.run_benchmark(["accuracy", self.port, "--prepare-only"], entry="aisbench_gsm8k.sh")
+        result = self.run_benchmark(["accuracy", self.port, "--prepare-only"])
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.synthetic.read_bytes(), before)
         self.assertIn("--datasets gsm8k_gen_0_shot_cot_chat_prompt", result.stdout)

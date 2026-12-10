@@ -204,7 +204,7 @@ curl -sS http://127.0.0.1:18000/v1/chat/completions \
 
 ```bash
 export SHELL_UTILS="${SHELL_UTILS:-/home/s00988495}"
-bash "$SHELL_UTILS/scripts/aisbench_test.sh" accuracy \
+bash "$SHELL_UTILS/scripts/aisbench_run.sh" accuracy \
   /mnt/share/weight/DeepSeek-V4.1-Flash \
   DeepSeek-V4.1-Flash 18000 2048
 ```
@@ -223,7 +223,7 @@ graph 服务下、profiler 关闭：
 ```bash
 unset AFD_NPU_ATTENTION_PROFILER_ENABLE AFD_NPU_FFN_PROFILER_ENABLE
 
-bash "$SHELL_UTILS/scripts/aisbench_test.sh" perf \
+bash "$SHELL_UTILS/scripts/aisbench_run.sh" perf \
   /mnt/share/weight/DeepSeek-V4.1-Flash \
   DeepSeek-V4.1-Flash 18000 8192 32 128 128
 ```

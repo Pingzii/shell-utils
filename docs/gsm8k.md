@@ -23,7 +23,7 @@
 
 - `create_container.sh`：宿主机将数据包和 `install_gsm8k.sh` 一起复制到所选 /home 共享目录；容器初始化时，AISBench 已安装则自动部署，未安装则提示暂缓。
 - `update_container_bashrc.sh`：旧容器更新别名时同步部署。
-- `aisbench_test.sh accuracy`：安装/定位 AISBench 后，从本地数据包补齐数据，不再临时下载 OSS 数据。
+- `aisbench_run.sh accuracy`：安装/定位 AISBench 后，从本地数据包补齐数据，不再临时下载 OSS 数据。
 
 目标包路径与 ais 别名一致：优先 `pip show ais_bench_benchmark` 的 `Editable project location/ais_bench`，否则 `Location/ais_bench`。
 目标数据目录为 `<ais_bench>/datasets/gsm8k`。通过 PYTHON 选择环境；AISBENCH_PACKAGE_DIR 或 --package-dir 可显式指定包目录。
@@ -42,21 +42,21 @@ bash scripts/install_gsm8k.sh --package-dir /vllm-workspace/vllm-ascend/benchmar
 
 ## 统一精度 / 性能测试入口
 
-精度和性能都使用 `scripts/aisbench_test.sh`，自动定位 AISBench、发现服务模型并更新同一份 `vllm_api_general_chat.py`：
+精度和性能都使用 `scripts/aisbench_run.sh`，自动定位 AISBench、发现服务模型并更新同一份 `vllm_api_general_chat.py`：
 
 ```bash
 # 精度：GSM8K，默认输出预算2048、batch_size=128
-bash scripts/aisbench_test.sh accuracy
+bash scripts/aisbench_run.sh accuracy
 
 # 性能：synthetic_gen，默认输入16384 / 输出1024 / 请求128 / 并发128
-bash scripts/aisbench_test.sh perf
+bash scripts/aisbench_run.sh perf
 
 # 明确指定性能场景
-bash scripts/aisbench_test.sh perf 18000 \
+bash scripts/aisbench_run.sh perf 18000 \
   --input-len 16384 --output-len 1024 --request-count 128 --concurrency 128
 
 # 只准备配置和数据，不启动评测
-bash scripts/aisbench_test.sh perf 18000 --prepare-only
+bash scripts/aisbench_run.sh perf 18000 --prepare-only
 ```
 
 性能模式自动更新实际安装目录下的文件：
@@ -115,9 +115,8 @@ synthetic_config = {
 
 ## 旧入口兼容
 
-统一使用 `aisbench_test.sh accuracy` 或 `aisbench_test.sh perf`；旧 synthetic 的 7 位置参数已并入 perf 入口。
+统一使用 `aisbench_run.sh accuracy` 或 `aisbench_run.sh perf`；旧 synthetic 的 7 位置参数已并入 perf 入口。
 原有 GSM8K 位置参数 `accuracy|perf 模型路径 模型名 端口 [输出长度]` 仍可用，但 perf 现为合成数据性能场景。
 原 synthetic 的七个位置参数 `模型路径 模型名 端口 输入长度 输出长度 并发数 请求数` 也继续兼容。
 
 单独复制时，主脚本、discover_vllm_model.py 和 install_gsm8k.sh 应在同一目录；精度模式还需要同级/上级 datasets/ 中的内置 GSM8K 资源。
-旧入口也必须与 aisbench_test.sh 放在同一目录。

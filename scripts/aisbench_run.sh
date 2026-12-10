@@ -2,8 +2,8 @@
 set -euo pipefail
 
 # 统一精度 / 性能入口，自动发现服务模型：
-#   bash scripts/aisbench_test.sh accuracy
-#   bash scripts/aisbench_test.sh perf
+#   bash scripts/aisbench_run.sh accuracy
+#   bash scripts/aisbench_run.sh perf
 # accuracy: GSM8K，输出预算默认 2048，batch_size=128。
 # perf: synthetic_gen，默认输入16384 / 输出1024 / 请求128 / 并发128。
 # accuracy 使用 ignore_eos=False；perf 使用 ignore_eos=True，避免 EOS 提前结束。

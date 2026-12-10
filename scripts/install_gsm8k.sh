@@ -132,7 +132,7 @@ def main(argv, default_data_dir):
         if package_dir is None:
             if args.required:
                 raise RuntimeError("当前 Python 环境未安装/无法查询 ais_bench_benchmark")
-            print("[GSM8K] 当前 Python 未检测到 AISBench，暂缓部署；安装后运行 install_gsm8k.sh 或 aisbench_test.sh 自动补齐。")
+            print("[GSM8K] 当前 Python 未检测到 AISBench，暂缓部署；安装后运行 install_gsm8k.sh 或 aisbench_run.sh 自动补齐。")
             return 0
         deploy(Path(args.data_dir), package_dir)
         return 0

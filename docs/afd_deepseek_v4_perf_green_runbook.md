@@ -117,7 +117,7 @@ ISL + OSL <= 32768
 - 不把请求数固定为 2048，而是严格使用 `4 × batchsize`。
 - 使用 `--num-prompts $((batchsize * 4))` 控制每个正式测试点实际使用的数据条数。
 - 不使用 `ais_bench --models ... --datasets ... --mode perf`。
-- 使用统一入口 `aisbench_test.sh perf`，通过命名参数指定本轮性能负载。
+- 使用统一入口 `aisbench_run.sh perf`，通过命名参数指定本轮性能负载。
 - 不额外手写一轮 warmup 请求；使用 AisBench 的 `--num-warmups 1`。
 - 不再使用 `MAX_MODEL_LEN=33792`。
 - 不再使用只包含 `[8]` 的 `cudagraph_capture_sizes`。

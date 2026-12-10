@@ -21,7 +21,7 @@ BASH = os.environ.get("BASH_FOR_TEST") or shutil.which("bash")
 SPEC = importlib.util.spec_from_file_location("discover_vllm_model", ROOT / "scripts/discover_vllm_model.py")
 DISCOVERY = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(DISCOVERY)
-SCRIPT = (ROOT / "scripts/aisbench_test.sh").read_text(encoding="utf-8")
+SCRIPT = (ROOT / "scripts/aisbench_run.sh").read_text(encoding="utf-8")
 EDITOR = SCRIPT.split("# 只更新测试关键字段", 1)[1].split("<<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
 TEMPLATE = '''from ais_bench.benchmark.models import VLLMCustomAPIChat
 from ais_bench.benchmark.utils.postprocess.model_postprocessors import extract_non_reasoning_content
@@ -363,7 +363,7 @@ class BenchmarkIntegrationTests(unittest.TestCase):
         self.server.server_close()
         self.thread.join(timeout=5)
 
-    def run_benchmark(self, args, entry="aisbench_test.sh", auto_port=False):
+    def run_benchmark(self, args, entry="aisbench_run.sh", auto_port=False):
         env = dict(os.environ, PYTHON=sys.executable.replace("\\", "/"), PYTHONUTF8="1", PYTHONPATH=str(self.stub),
                    GSM_TEST_PIP_SHOW=f"Location: {self.work / 'site-packages'}\nEditable project location: {self.package.parent}\n",
                    AISBENCH_BASHRC=str(self.work / ".bashrc"), AISBENCH_WORK_DIR=str(self.work / "outputs"))
@@ -477,7 +477,7 @@ class BenchmarkIntegrationTests(unittest.TestCase):
 
     def test_legacy_synthetic_arguments_forward_to_the_unified_implementation(self):
         result = self.run_benchmark([self.weights, "service-alias", self.port, "4096", "64", "32", "256"],
-                                    entry="aisbench_test.sh")
+                                    entry="aisbench_run.sh")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.synthetic_values()["RequestCount"], 256)
         self.assertEqual(ast.literal_eval(values(self.config.read_text(encoding="utf-8"))["batch_size"]), 32)
@@ -503,7 +503,7 @@ class BenchmarkIntegrationTests(unittest.TestCase):
 
     def test_named_perf_arguments_are_not_mistaken_for_legacy_positions(self):
         result = self.run_benchmark(["perf", self.port, "--input-len", "4096", "--output-len", "64",
-                                     "--request-count", "256"], entry="aisbench_test.sh")
+                                     "--request-count", "256"], entry="aisbench_run.sh")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.synthetic_values()["StringConfig"]["Output"]["Params"]["MinValue"], 64)
 

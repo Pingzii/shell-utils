@@ -12,6 +12,7 @@ description: "Plan and carry out AFD deployment on Ascend using shell-utils, wit
 先从实际脚本和已有记录读取能确定的值；只向用户询问仍缺且影响下一步的信息。精度阈值不可从历史示例猜测。
 
 ## 加载方式与前置
+执行后端为 [Pingzii/shell-utils](https://github.com/Pingzii/shell-utils)。仓库提供实际部署、评测及采集脚本；本 skill 负责选择流程、核对证据和组织报告。仓库获取与目录职责见[共享入口](references/run-contract.md#shell-utils-是什么如何获取)。
 先定位完整 shell-utils checkout，设置 `SHELL_UTILS_ROOT`，执行所有仓库命令前 `cd "$SHELL_UTILS_ROOT"`。
 读取 [运行契约](references/run-contract.md)、[授权边界](references/safety.md) 和 [能力/Gap 清单](../../../docs/agent-capabilities.md)。
 用当前 harness 的文件读取能力按需读取下表对应的 SKILL.md，再由同一 Agent 执行。skill 是说明文件，不是函数、CLI 或自动启动的子 Agent；不假设跨 skill RPC。子 skill 也可独立加载使用。

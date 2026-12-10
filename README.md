@@ -14,6 +14,8 @@
 
 ```text
 README.md   工具索引、常用流程、agent 调用说明
+.agents/skills/  七个通用 Agent skill 及共享执行契约
+scenarios/  按需选择的模型与部署场景配置
 scripts/    容器、构建、服务、评测及 Agent 记录/校验工具
 docs/       专题指南与历史实验/交接说明
 datasets/   GSM8K 压缩包、校验清单和许可，精度测试需要保留

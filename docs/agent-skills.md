@@ -1,5 +1,7 @@
 # AFD Agent Skills：从部署目标到可追溯验收
 
+工具仓库是 [Pingzii/shell-utils](https://github.com/Pingzii/shell-utils)，提供 Linux / Ascend 环境中的容器初始化、框架构建、双角色服务、评测与 profiling 脚本。Skill 指导 Agent 使用这些工具并检查证据；具体模型和参数由场景提供。[共享入口](../.agents/skills/afd-e2e/references/run-contract.md#shell-utils-是什么如何获取)介绍仓库获取、目录职责和运行位置，所有专业 skill 都读取这一入口。
+
 体系为 **1个端到端主skill + 6个可独立使用的专业skill**。Agent按需读取说明，使用当前harness的终端/文件工具执行现有Shell Utils；不假设跨skill函数调用、常驻调度服务或SSH能力。
 通用层只描述方法、检查和证据。模型、启动脚本、架构特性、拓扑及负载由[场景配置](scenario-contract.md)提供；换模型选择相应场景，不改七个skill。历史模型文档仅在该场景明确引用时读取。
 

@@ -1,5 +1,30 @@
 # 阶段记录与执行契约
 
+## shell-utils 是什么，如何获取
+
+执行工具仓库为 [Pingzii/shell-utils](https://github.com/Pingzii/shell-utils)，提供 Linux / Ascend 环境的容器初始化、依赖构建、A/F 服务启动、评测和 profiling 辅助工具。推理运行时由场景选择的框架和 AFD 插件提供；Agent 阅读 skill 后调用这里的实际脚本，逐阶段核对结果。
+
+| 目录 | 用途 |
+| --- | --- |
+| `.agents/skills/` | 七个通用 skill 及共享参考，指导执行与验收 |
+| `scripts/` | 实际 Shell/Python 工具；运行前读取目标脚本语法和副作用 |
+| `scenarios/` | 明确选择后加载的场景配置，提供模型与运行参数 |
+| `docs/` | 工具说明、场景契约和专题资料；历史材料按场景选择 |
+| `datasets/` | 特定评测后端所需的数据、校验清单及许可 |
+| `tests/` | 本地回归检查，不替代设备验收 |
+
+先检查用户提供或已存在的 checkout，记录 `git remote -v`、HEAD 和本地修改；已有目录不自动覆盖或切分支。尚未获取仓库时，将 `SHELL_UTILS_ROOT` 设为本次确定的全新绝对路径，再执行：
+
+```bash
+git clone -- https://github.com/Pingzii/shell-utils.git "$SHELL_UTILS_ROOT"
+cd "$SHELL_UTILS_ROOT"
+git rev-parse HEAD
+```
+
+保留完整 checkout，脚本、参考、场景及数据可能互相依赖。宿主和容器内分别核对实际可见路径；网络不可达时使用已核对来源和版本的完整副本。
+
+## 执行位置与工具
+
 所有实际命令从完整 shell-utils 仓库根目录运行。安装后 skill 所在目录不一定是仓库；使用用户给定或实际发现的 `SHELL_UTILS_ROOT`，核实其中存在 `scripts/`、`datasets/` 和 Git 元数据。
 本体系通过当前 Agent 的文件读取、终端和进程管理工具使用脚本，不需要 skill 调用 API。
 

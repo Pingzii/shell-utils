@@ -330,7 +330,7 @@ EOF
     echo "Proxy:"
     echo "  ip_addr=${ip_addr:-<none>}"
     echo "  endpoint=${AFD_PROXY_ENDPOINT:-<none>}"
-    echo "  impl=$USER_HOME/shell-utils/proxy.sh"
+    echo "  impl=$USER_HOME/shell-utils/scripts/proxy.sh"
 
     echo
     echo "pip index:"
@@ -561,6 +561,38 @@ fi
 #
 # =============================================================================
 
+
+# 将完整工具目录部署到共享工作目录；保留已有文件，重复执行不会覆盖本地修改。
+_install_shell_utils()
+{
+    local root='' candidate target="${USER_HOME}/shell-utils"
+    for candidate in "$RESOLVE_DIR" "$RESOLVE_DIR/.." "$RESOLVE_DIR/shell-utils"; do
+        if [[ -f "$candidate/scripts/create_container.sh" &&
+              -f "$candidate/scripts/proxy.sh" &&
+              -f "$candidate/scripts/resolve_proxy_ip.sh" ]]; then
+            root="$(cd "$candidate" && pwd -P)" || return 1
+            break
+        fi
+    done
+    if [[ -z "$root" ]]; then
+        echo '[ERROR] 找不到完整 shell-utils/scripts，请从完整仓库运行 create_container.sh。' >&2
+        return 1
+    fi
+    mkdir -p "$target" || return 1
+    if [[ "$(cd "$target" && pwd -P)" != "$root" ]]; then
+        local entry
+        for entry in scripts docs datasets; do
+            [[ -d "$root/$entry" ]] || continue
+            cp -a -n -- "$root/$entry" "$target/" || return 1
+        done
+    fi
+    # 后续解析器与代理实现均使用所选目录中的工具。
+    RESOLVE_DIR="$target/scripts"
+    echo "[INFO] 完整工具已就绪：$target（已有文件保留）"
+}
+
+_install_shell_utils || exit 1
+
 _install_file()   # _install_file <src> <dst> <mode> <label>
 {
     local src="${1:-}" dst="${2:-}" mode="${3:-644}" label="${4:-file}"
@@ -604,7 +636,7 @@ _install_file()   # _install_file <src> <dst> <mode> <label>
 _install_proxy_impl()
 {
     local src="${RESOLVE_DIR}/proxy.sh"
-    local impl="${USER_HOME}/shell-utils/proxy.sh"
+    local impl="${USER_HOME}/shell-utils/scripts/proxy.sh"
 
     if [[ -f "$impl" ]]; then
         echo "[INFO] 代理实现已存在，保持不动："
@@ -628,7 +660,7 @@ _install_proxy_impl()
 _install_resolver()
 {
     local src="${RESOLVE_DIR}/resolve_proxy_ip.sh"
-    local dst="${USER_HOME}/shell-utils/resolve_proxy_ip.sh"
+    local dst="${USER_HOME}/shell-utils/scripts/resolve_proxy_ip.sh"
 
     # 脚本被复制到 /home/<目录名>/ 之后再运行时，RESOLVE_DIR 里未必还有解析器
     # （它已经装在 shell-utils/ 里了），此时把 dst 当源，等价于"已在位"。
@@ -638,7 +670,7 @@ _install_resolver()
 
 _write_proxy_shim()
 {
-    local impl="${USER_HOME}/shell-utils/proxy.sh"
+    local impl="${USER_HOME}/shell-utils/scripts/proxy.sh"
 
     cat > "$PROXY_FILE" <<EOF
 #!/usr/bin/env bash
@@ -752,8 +784,8 @@ source "$PROXY_FILE" || true
 
 if [[ -z "${ip_addr:-}" ]]; then
     echo "[ERROR] 代理不可用（地址解析失败或缺凭据），停在这里，免得写出坏配置。" >&2
-    echo "        地址：bash ${USER_HOME}/shell-utils/resolve_proxy_ip.sh --verify" >&2
-    echo "        凭据：交互终端里 source ${USER_HOME}/shell-utils/proxy.sh 一次（会存 .proxy_auth,600）" >&2
+    echo "        地址：bash ${USER_HOME}/shell-utils/scripts/resolve_proxy_ip.sh --verify" >&2
+    echo "        凭据：交互终端里 source ${USER_HOME}/shell-utils/scripts/proxy.sh 一次（会存 .proxy_auth,600）" >&2
     echo "              或 PROXY_PASSWORD=... bash $0 ..." >&2
     echo "        确实要离线建容器：AFD_ALLOW_NO_PROXY=1 bash $0 ..." >&2
     [[ "${AFD_ALLOW_NO_PROXY:-0}" == 1 ]] || exit 1

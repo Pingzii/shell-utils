@@ -1,94 +1,71 @@
 #!/usr/bin/env bash
-# AFD Attention role -- DeepSeek-V4.1-Flash on Ascend A5 (single host, 4A4F).
-# Attention DP4/TP1 on devices 0-3; start afd_serve_F.sh first.
-#
-# Defaults target the official / MXFP checkpoint at
-# /mnt/share/weight/DeepSeek-V4.1-Flash. Override any value via the environment.
+# AFD Attention role -- DeepSeek-V4-Flash, matrix-reproducible variant.
+# All knobs come from the environment so one file covers every arm:
+#   GATE_ON_ATTENTION=true|false   routing side       (perf table: FFN / Attention)
+#   QUANT_MODE=0|4                 A2E transport      (0 = BF16, 4 = MXFP8)
+#   DBO=0|1                        Dual Batch Overlap (1 -> adds the 4 DBO flags)
+#   DBO_DEC=32 DBO_PRE=512         DBO thresholds     (only used when DBO=1)
+#   ATTN_DEVICES=0,1,2,3  ATTN_RANKS=4  FFN_RANKS=4
 set -euo pipefail
 
-MODEL_PATH="${MODEL_PATH:-/mnt/share/weight/DeepSeek-V4.1-Flash}"
-SERVED_MODEL_NAME="${SERVED_MODEL_NAME:-DeepSeek-V4.1-Flash}"
+# 默认使用图模式；传入 --enforce-eager 或 ENFORCE_EAGER=1 选择 eager。
+ENFORCE_EAGER="${ENFORCE_EAGER:-0}"
+while (( $# )); do
+    case "$1" in
+        --enforce-eager) ENFORCE_EAGER=1 ;;
+        -h|--help)
+            echo "用法：bash ${0##*/} [--enforce-eager]"
+            echo "默认图模式；也可设置 ENFORCE_EAGER=1。A/F 两端使用相同模式。"
+            exit 0 ;;
+        *) echo "[ERROR] 未知参数：$1" >&2; exit 2 ;;
+    esac
+    shift
+done
+case "$ENFORCE_EAGER" in
+    0) EXECUTION_ARGS=(--compilation-config '{"cudagraph_capture_sizes":[8,16,32,64,128],"cudagraph_mode":"FULL_DECODE_ONLY"}') ;;
+    1) EXECUTION_ARGS=(--enforce-eager) ;;
+    *) echo '[ERROR] ENFORCE_EAGER 只能是 0 或 1。' >&2; exit 2 ;;
+esac
 
-# ---- AFD topology (4A4F) ----
+MODEL_PATH="${MODEL_PATH:-/mnt/share/weight/DeepSeek-V4-Flash}"
+SERVED_MODEL_NAME="${SERVED_MODEL_NAME:-DeepSeek-V4-Flash}"
 ATTN_DEVICES="${ATTN_DEVICES:-0,1,2,3}"
 ATTN_PORT="${ATTN_PORT:-18000}"
 AFD_HOST="${AFD_HOST:-127.0.0.1}"
 AFD_PORT="${AFD_PORT:-6239}"
+MAX_MODEL_LEN="${MAX_MODEL_LEN:-9216}"
+MAX_NUM_SEQS="${MAX_NUM_SEQS:-128}"
 ATTN_RANKS="${ATTN_RANKS:-4}"
 FFN_RANKS="${FFN_RANKS:-4}"
 
-# ---- runtime knobs ----
-MAX_MODEL_LEN="${MAX_MODEL_LEN:-9216}"
-MAX_NUM_SEQS="${MAX_NUM_SEQS:-64}"
-MAX_NUM_BATCHED_TOKENS="${MAX_NUM_BATCHED_TOKENS:-3072}"
-BLOCK_SIZE="${BLOCK_SIZE:-128}"
-EAGER="${EAGER:-1}"
+GATE_ON_ATTENTION="${GATE_ON_ATTENTION:-true}"
 QUANT_MODE="${QUANT_MODE:-0}"
+DBO="${DBO:-0}"
+DBO_DEC="${DBO_DEC:-32}"
+DBO_PRE="${DBO_PRE:-512}"
 
-# V4.1 needs --no-swa-bounded-replay: AFD keeps decoder replay eagerly.
-# Quantization: modelslim checkpoints ship quant_model_description.json.
-if [[ -z "${QUANTIZATION-}" ]]; then
-    if [[ -f "$MODEL_PATH/quant_model_description.json" ]]; then
-        QUANTIZATION="ascend"
-    elif grep -q "deepseek_v4_fp8" "$MODEL_PATH/config.json" 2>/dev/null; then
-        QUANTIZATION="deepseek_v4_fp8"
-    else
-        QUANTIZATION="deepseek_v4_fp8"
-    fi
-fi
-
-QUANT_ARGS=()
-if [[ -n "$QUANTIZATION" ]]; then
-    QUANT_ARGS+=(--quantization "$QUANTIZATION")
-fi
-
-# Engram is optional in the runtime: `_engram_enabled_for_runtime` requires an
-# explicit --engram-config. AFD bring-up disables it by default; set
-# ENABLE_ENGRAM=1 to enable it for the official checkpoint.
-ENGRAM_ARGS=()
-if [[ -z "${ENGRAM_CONFIG-}" && "${ENABLE_ENGRAM:-0}" == "1" ]] && grep -q 'engram' "$MODEL_PATH/config.json" 2>/dev/null; then
-    ENGRAM_CONFIG='{"cpu_offload":true,"dp_shared_memory":true}'
-fi
-if [[ -n "${ENGRAM_CONFIG-}" ]]; then
-    ENGRAM_ARGS+=(--engram-config "$ENGRAM_CONFIG")
-fi
-
-# The AFD adapter supports text-only execution; enable it for VL checkpoints.
-if [[ -z "${LANGUAGE_MODEL_ONLY-}" ]]; then
-    if grep -q '"vision_config"' "$MODEL_PATH/config.json" 2>/dev/null; then
-        LANGUAGE_MODEL_ONLY=1
-    else
-        LANGUAGE_MODEL_ONLY=0
-    fi
-fi
-LANGUAGE_ARGS=()
-if [[ "$LANGUAGE_MODEL_ONLY" == "1" ]]; then
-    LANGUAGE_ARGS+=(--language-model-only)
-fi
+MAX_NUM_BATCHED_TOKENS="${MAX_NUM_BATCHED_TOKENS:-3072}"
+BLOCK_SIZE="${BLOCK_SIZE:-32}"
+KV_CACHE_DTYPE="${KV_CACHE_DTYPE:-fp8}"
 
 export ASCEND_RT_VISIBLE_DEVICES="$ATTN_DEVICES"
 export VLLM_PLUGINS="ascend,afd"
 export PYTHONUNBUFFERED="1"
 export VLLM_USE_V1=1
-export HCCL_BUFFSIZE="${HCCL_BUFFSIZE:-1600}"
-export PYTORCH_NPU_ALLOC_CONF="${PYTORCH_NPU_ALLOC_CONF:-expandable_segments:True}"
-export HCCL_CONNECT_TIMEOUT="${HCCL_CONNECT_TIMEOUT:-1200}"
-export HCCL_EXEC_TIMEOUT="${HCCL_EXEC_TIMEOUT:-2040}"
-export VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS="${VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS:-3000}"
-export OMP_PROC_BIND="${OMP_PROC_BIND:-false}"
-export OMP_NUM_THREADS="${OMP_NUM_THREADS:-10}"
+export HCCL_BUFFSIZE="${HCCL_BUFFSIZE:-2048}"
+export PYTORCH_NPU_ALLOC_CONF="expandable_segments:False"
 
-AFD_CONFIG="$(printf '{"afd":{"role":"%s","connector":"CAMP2pAFDConnector","host":"%s","port":%s,"num_attention_ranks":%s,"num_ffn_ranks":%s,"compute_gate_on_attention":false,"connector_extra_config":{"quant_mode":%s}}}' \
-    "attention" "$AFD_HOST" "$AFD_PORT" "$ATTN_RANKS" "$FFN_RANKS" "$QUANT_MODE")"
-
-GRAPH_ARGS=()
-if [[ "$EAGER" == "1" ]]; then
-    GRAPH_ARGS+=(--enforce-eager)
-else
-    GRAPH_ARGS+=(--compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}')
+DBO_ARGS=()
+if [[ "$DBO" == "1" ]]; then
+    DBO_ARGS=(--enable-dbo --ubatch-size 2 \
+              --dbo-decode-token-threshold "$DBO_DEC" \
+              --dbo-prefill-token-threshold "$DBO_PRE")
 fi
 
-echo "attention role -> model=$SERVED_MODEL_NAME quant=$QUANTIZATION quant_mode=$QUANT_MODE block=$BLOCK_SIZE eager=$EAGER"
+AFD_CONFIG="$(printf '{"afd":{"role":"%s","connector":"CAMP2pAFDConnector","host":"%s","port":%s,"num_attention_ranks":%s,"num_ffn_ranks":%s,"compute_gate_on_attention":%s,"connector_extra_config":{"quant_mode":%s}}}' \
+    "attention" "$AFD_HOST" "$AFD_PORT" "$ATTN_RANKS" "$FFN_RANKS" "$GATE_ON_ATTENTION" "$QUANT_MODE")"
+
+echo "attention role -> gate_on_attention=$GATE_ON_ATTENTION quant_mode=$QUANT_MODE dbo=$DBO($DBO_DEC/$DBO_PRE) ranks=${ATTN_RANKS}A${FFN_RANKS}F devices=$ATTN_DEVICES"
 echo "additional-config: $AFD_CONFIG"
 
 exec vllm serve "$MODEL_PATH" \
@@ -100,15 +77,11 @@ exec vllm serve "$MODEL_PATH" \
     --port "$ATTN_PORT" \
     --max-model-len "$MAX_MODEL_LEN" \
     --max-num-seqs "$MAX_NUM_SEQS" \
-    --max-num-batched-tokens "$MAX_NUM_BATCHED_TOKENS" \
-    --gpu-memory-utilization "${GPU_MEMORY_UTILIZATION:-0.90}" \
-    --block-size "$BLOCK_SIZE" \
-    --tokenizer-mode deepseek_v41 \
-    --reasoning-parser deepseek_v41 \
-    --no-swa-bounded-replay \
+    "${EXECUTION_ARGS[@]}" \
+    ${DBO_ARGS[@]+"${DBO_ARGS[@]}"} \
     --trust-remote-code \
-    "${QUANT_ARGS[@]}" \
-    "${ENGRAM_ARGS[@]}" \
-    "${LANGUAGE_ARGS[@]}" \
-    "${GRAPH_ARGS[@]}" \
+    --block-size "$BLOCK_SIZE" \
+    --kv-cache-dtype "$KV_CACHE_DTYPE" \
+    --max-num-batched-tokens "$MAX_NUM_BATCHED_TOKENS" \
+    --attention-config '{"indexer_kv_dtype":"fp8"}' \
     --additional-config "$AFD_CONFIG"

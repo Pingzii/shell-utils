@@ -31,26 +31,36 @@
 #
 # Host 侧：
 #   1. 创建 /home/<目录名>
-#   2. 创建 /home/<目录名>/proxy.sh
+#   2. 准备代理（三层，只有一份实现）：
+#        /home/<目录名>/shell-utils/proxy.sh            实现（解析/凭据/pip/git/TLS）
+#        /home/<目录名>/shell-utils/resolve_proxy_ip.sh 地址解析器
+#        /home/<目录名>/proxy.sh                        10 行转发壳（本脚本生成）
+#      已有实现不会被覆盖；旧的"写死 IP"版 proxy.sh 会先备份再换成壳。
 #   3. source proxy.sh
 #   4. 创建 / 启动 Docker 容器
-#   5. 调用本脚本的 container 模式
+#   5. docker run / docker exec 透传调用者显式设置的 PROXY_*（含 PROXY_PASSWORD）
+#   6. 调用本脚本的 container 模式
 #
 # Container 侧：
-#   1. source /home/<目录名>/proxy.sh
+#   1. source /home/<目录名>/proxy.sh（失败只告警，不中断初始化）
 #   2. 配置 pip 阿里云源
-#   3. 配置 git proxy
-#   4. 关闭 git SSL verify
+#   3. 配置 git proxy（复用 proxy.sh 解析出的 $http_proxy，不写死口令）
+#   4. TLS（http.sslVerify / GIT_SSL_NO_VERIFY / CMAKE_TLS_VERIFY）由 proxy.sh 按
+#      PROXY_INSECURE_SSL 决定，本脚本不再无条件关闭校验
 #   5. 配置 /root/.bashrc
 #   6. 设置 alias:
 #        glog='git log --oneline -5'
 #        plog='cd ~/ascend/log/debug/plog'
 #        plogls='ls -lht ~/ascend/log/debug/plog | head -30'
 #        plogerr='grep -iE "ERROR|kernel|kernel_name|operator|\bOOM\b|hccl"'
-#        ais：跳到 pip show 查出的 ais_bench 包目录（优先 editable 源码）
-#        ais_vllm_api：跳到包内 benchmark/configs/models/vllm_api
+#        ais='cd /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench'
+#        ais_vllm_api='cd /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench/benchmark/configs/models/vllm_api'
 #   7. 自动 cd /home/<目录名>
 #   8. 进入交互式 bash
+#
+# 凭据：首次在交互终端里 source 一次 /home/<目录名>/shell-utils/proxy.sh
+# （密码隐藏输入，存 .proxy_auth, 600），之后宿主和容器都不用再输。
+# 非交互环境用 PROXY_PASSWORD=<密码> 传入（不会被落盘）。
 #
 # 本脚本不负责：
 #   - clone vLLM
@@ -78,33 +88,11 @@ fi
 # 全局配置
 # =============================================================================
 
-RESOLVE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-AFD_ALLOW_NO_PROXY="${AFD_ALLOW_NO_PROXY:-0}"
-[[ "$AFD_ALLOW_NO_PROXY" == 0 || "$AFD_ALLOW_NO_PROXY" == 1 ]] || {
-    echo '[ERROR] AFD_ALLOW_NO_PROXY 只能是0或1。' >&2
-    exit 2
-}
-
-_clear_proxy_state()
-{
-    ip_addr=''
-    unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY PIP_PROXY
-    unset AFD_PROXY_ENDPOINT AFD_PROXY_PORT
-}
-
-_load_proxy_file()
-{
-    if [[ "$AFD_ALLOW_NO_PROXY" == 1 ]]; then
-        _clear_proxy_state
-        echo '[INFO] 离线初始化：跳过代理解析、探测和配置。'
-        return 0
-    fi
-    if ! source "$PROXY_FILE"; then
-        _clear_proxy_state
-        echo '[ERROR] 代理不可用；请检查 IPOP，或设置 AFD_ALLOW_NO_PROXY=1 进行离线初始化。' >&2
-        return 1
-    fi
-}
+# 代理地址不在本脚本里解析：$PROXY_FILE 只是一个"转发壳"，真正的解析/认证/TLS
+# 都在 <USER_HOME>/shell-utils/proxy.sh（实现）里，由它调同目录的
+# resolve_proxy_ip.sh 取 HOST:PORT（隧道场景是 18080，不是 8080）。
+# 启动时不再探测代理，避免把 15s 的解析预算花在建容器之前。
+RESOLVE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 configure_user_home()
 {
@@ -122,6 +110,13 @@ configure_user_home()
     USER_HOME="/home/${AFD_HOME_NAME}"
     PROXY_FILE="${USER_HOME}/proxy.sh"
     SCRIPT_PATH="${USER_HOME}/create-container.sh"
+}
+
+# 打印 Git 配置里的代理 URL 时脱敏：口令不能出现在终端/日志里
+# （proxy.sh 自己的输出已经脱敏，这里以前是漏的）。
+_redact_cred()
+{
+    sed -E 's#(https?://)[^@/]*@#\1***@#'
 }
 
 
@@ -164,10 +159,17 @@ if [[ "${1:-}" == "--inside-container" ]]; then
 
     echo "[INFO] Loading proxy..."
 
+    # 本脚本是 set -euo pipefail 跑的：proxy 解析失败（容器里没有 SSH_CLIENT，
+    # 隧道没起、缓存过期都会失败）不能把整个初始化带走，否则 .bashrc/别名/cd
+    # 全都不写，容器看起来起得来其实没环境。
     # shellcheck disable=SC1090
-    _load_proxy_file
+    if ! source "$PROXY_FILE"; then
+        echo "[WARN] 容器内解析不到代理，跳过 git 代理配置（pip 镜像照常配置）。" >&2
+        echo "       需要代理时：宿主机确认 IPOP/隧道可用；或 docker exec -e PROXY_IP=<绿区IP> … 重进。" >&2
+        ip_addr=''
+    fi
 
-    echo "[INFO] ip_addr=$ip_addr"
+    echo "[INFO] ip_addr=${ip_addr:-<none>} endpoint=${AFD_PROXY_ENDPOINT:-<none>}"
 
 
     # =========================================================================
@@ -193,19 +195,19 @@ if [[ "${1:-}" == "--inside-container" ]]; then
     echo
     echo "[INFO] Configuring git proxy..."
 
-    if [[ "$AFD_ALLOW_NO_PROXY" == 1 ]]; then
-        git config --global --unset-all http.proxy || true
-        git config --global --unset-all https.proxy || true
-    else
+    # 直接复用 proxy.sh 解析好的 $http_proxy：地址、端口（隧道可能是 18080）、
+    # URL 编码都只有一份来源，也不会把口令写死在本脚本里。
+    if [[ -n "${http_proxy:-}" ]]; then
         git config --global --replace-all http.proxy "$http_proxy"
-        git config --global --replace-all https.proxy "$https_proxy"
+        git config --global --replace-all https.proxy "${https_proxy:-$http_proxy}"
+        echo "[INFO] git proxy ← \$http_proxy（${AFD_PROXY_ENDPOINT:-unknown}）"
+    else
+        echo "[WARN] 没有 http_proxy，跳过 git 代理配置。" >&2
     fi
 
-    git config --global --replace-all \
-        http.sslVerify \
-        false
-
-    export GIT_SSL_NO_VERIFY=1
+    # TLS 不再在这里无条件关闭：proxy.sh 已按 PROXY_INSECURE_SSL 写好
+    # http.sslVerify / GIT_SSL_NO_VERIFY / CMAKE_TLS_VERIFY，再写一遍会把
+    # PROXY_INSECURE_SSL=0 的意图盖掉。要关校验就设 PROXY_INSECURE_SSL=1（默认）。
 
 
     # =========================================================================
@@ -240,58 +242,6 @@ if [[ "${1:-}" == "--inside-container" ]]; then
     # 写入新的 shell 配置
     # -------------------------------------------------------------------------
 
-    # 已安装 AISBench 时，自动部署仓库内置的 GSM8K；未安装则暂缓。
-    SCRIPT_RESOURCE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-    bash "$SCRIPT_RESOURCE_DIR/install_gsm8k.sh"
-
-    # 从当前 Python 的 pip show 获取安装路径：editable 源码优先于 Location。
-    # 包尚未安装时跳过 AISBench 别名；安装后运行 update_container_bashrc.sh
-    # 或 aisbench_gsm8k.sh 即可补齐，不写入猜测路径。
-    AISBENCH_ALIASES=""
-    if AISBENCH_ALIASES="$("${PYTHON:-python3}" - <<'PY'
-from pathlib import Path
-import shlex
-import subprocess
-import sys
-
-def aisbench_package_dir():
-    result = subprocess.run(
-        [sys.executable, "-m", "pip", "show", "ais_bench_benchmark"],
-        capture_output=True, text=True,
-    )
-    if result.returncode:
-        raise RuntimeError("当前 Python 环境未安装 ais_bench_benchmark，请安装后重新运行")
-    fields = {}
-    for line in result.stdout.splitlines():
-        key, separator, value = line.partition(":")
-        if separator:
-            fields[key.strip()] = value.strip()
-    location = fields.get("Editable project location") or fields.get("Location")
-    if not location:
-        raise RuntimeError("pip show 未返回 Editable project location 或 Location")
-    package_dir = Path(location) / "ais_bench"
-    if not package_dir.is_dir():
-        raise RuntimeError(f"pip show 对应的 ais_bench 目录不存在：{package_dir}")
-    return package_dir
-
-try:
-    package_dir = aisbench_package_dir()
-except RuntimeError as exc:
-    print(f"[WARN] {exc}；暂不生成 ais / ais_vllm_api 别名", file=sys.stderr)
-else:
-    for name, directory in (
-        ("ais", package_dir),
-        ("ais_vllm_api", package_dir / "benchmark/configs/models/vllm_api"),
-    ):
-        print(f"alias {name}=" + shlex.quote("cd -- " + shlex.quote(str(directory))))
-PY
-)"; then
-        :
-    else
-        AISBENCH_ALIASES=""
-        echo "[WARN] 无法查询 AISBench 安装位置，暂不生成 ais / ais_vllm_api 别名。" >&2
-    fi
-
     echo "[INFO] Writing /root/.bashrc configuration..."
 
     cat >> "$BASHRC" <<EOF
@@ -304,11 +254,11 @@ export AFD_HOME_NAME="$AFD_HOME_NAME"
 # Proxy
 # ============================================================================
 
-if [[ "\${AFD_ALLOW_NO_PROXY:-0}" != 1 && -f "$PROXY_FILE" ]]; then
+if [[ -f "$PROXY_FILE" ]]; then
     source "$PROXY_FILE"
 fi
 
-export GIT_SSL_NO_VERIFY=1
+# TLS 由 proxy.sh 按 PROXY_INSECURE_SSL 决定，这里不要硬写 GIT_SSL_NO_VERIFY。
 
 
 # ============================================================================
@@ -327,8 +277,9 @@ alias plogls='ls -lht ~/ascend/log/debug/plog | head -30'
 alias plogerr='grep -iE "ERROR|kernel|kernel_name|operator|\bOOM\b|hccl"'
 
 # AISBench 路径别名：直接输入 ais / ais_vllm_api，不是 cd ais。
-# 优先 Editable project location/ais_bench，否则 Location/ais_bench。
-$AISBENCH_ALIASES
+# GSM8K 脚本运行时会按实际安装路径同步更新这两个别名。
+alias ais='cd /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench'
+alias ais_vllm_api='cd /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench/benchmark/configs/models/vllm_api'
 
 
 # ============================================================================
@@ -356,9 +307,8 @@ EOF
     alias plogls='ls -lht ~/ascend/log/debug/plog | head -30'
     alias plogerr='grep -iE "ERROR|kernel|kernel_name|operator|\bOOM\b|hccl"'
 
-    eval "$AISBENCH_ALIASES"
-
-    export GIT_SSL_NO_VERIFY=1
+    alias ais='cd /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench'
+    alias ais_vllm_api='cd /usr/local/python3.11.10/lib/python3.11/site-packages/ais_bench/benchmark/configs/models/vllm_api'
 
     cd "$USER_HOME"
 
@@ -377,8 +327,10 @@ EOF
     echo "  $USER_HOME"
 
     echo
-    echo "Proxy IP:"
-    echo "  ip_addr=$ip_addr"
+    echo "Proxy:"
+    echo "  ip_addr=${ip_addr:-<none>}"
+    echo "  endpoint=${AFD_PROXY_ENDPOINT:-<none>}"
+    echo "  impl=$USER_HOME/shell-utils/proxy.sh"
 
     echo
     echo "pip index:"
@@ -390,11 +342,11 @@ EOF
 
     echo
     echo "git http.proxy:"
-    git config --global --get http.proxy | sed -E 's#(https?://)[^/@]*@#\1<credentials>@#' || true
+    git config --global --get http.proxy 2>/dev/null | _redact_cred || true
 
     echo
     echo "git https.proxy:"
-    git config --global --get https.proxy | sed -E 's#(https?://)[^/@]*@#\1<credentials>@#' || true
+    git config --global --get https.proxy 2>/dev/null | _redact_cred || true
 
     echo
     echo "git http.sslVerify:"
@@ -402,7 +354,7 @@ EOF
 
     echo
     echo "GIT_SSL_NO_VERIFY:"
-    echo "  $GIT_SSL_NO_VERIFY"
+    echo "  ${GIT_SSL_NO_VERIFY:-<unset>}"
 
     echo
     echo "Git alias:"
@@ -417,11 +369,7 @@ EOF
 
     echo
     echo "AISBench aliases（已写入 $BASHRC，直接输入名称即可跳转）:"
-    if [[ -n "$AISBENCH_ALIASES" ]]; then
-        alias ais ais_vllm_api
-    else
-        echo "  AISBench 尚未就绪，安装后运行 update_container_bashrc.sh 或 aisbench_gsm8k.sh 补齐。"
-    fi
+    alias ais ais_vllm_api
 
     echo
     echo "Current directory:"
@@ -597,113 +545,224 @@ fi
 
 
 # =============================================================================
-# 3. 同步代理解析器与生成的代理配置
+# 3. 准备代理：实现 + 解析器 + 转发壳
+# =============================================================================
+#
+# 只有一份实现：<USER_HOME>/shell-utils/proxy.sh
+#   - 地址解析、凭据、pip/git 配置、TLS 策略都在里面；
+#   - 同目录的 resolve_proxy_ip.sh 负责 SSH_CLIENT → 隧道 → 缓存 的解析。
+#
+# $PROXY_FILE（<USER_HOME>/proxy.sh）只是一个 10 行转发壳：
+# 容器里的 /root/.bashrc、host 侧脚本都可以 source 它，换实现时 export
+# AFD_PROXY_IMPL=... 即可，不用改所有调用点。
+#
+# 本脚本 **不再** 把口令/地址生成进 proxy.sh：以前那样会和手写的 proxy.sh
+# 形成两份互相覆盖的实现（谁最后跑谁赢），也是"密码落盘"的来源。
+#
 # =============================================================================
 
-if [[ ! -f "$RESOLVE_DIR/resolve_proxy_ip.sh" ]]; then
-    echo "[ERROR] 缺少 $RESOLVE_DIR/resolve_proxy_ip.sh，请同步完整 scripts/ 目录。" >&2
-    exit 1
-fi
-# 重跑已部署的 create-container.sh 时，源和目标可能是同一文件。
-if [[ ! "$RESOLVE_DIR/resolve_proxy_ip.sh" -ef "$USER_HOME/resolve_proxy_ip.sh" ]]; then
-    cp -- "$RESOLVE_DIR/resolve_proxy_ip.sh" "$USER_HOME/resolve_proxy_ip.sh"
-fi
-chmod 755 "$USER_HOME/resolve_proxy_ip.sh"
+_install_file()   # _install_file <src> <dst> <mode> <label>
+{
+    local src="${1:-}" dst="${2:-}" mode="${3:-644}" label="${4:-file}"
+    local src_real='' dst_real=''
 
-export PROXY_CACHE="${PROXY_CACHE:-$RESOLVE_DIR/.proxy_ip}"
-PROXY_ENDPOINT=''
-if [[ "$AFD_ALLOW_NO_PROXY" != 1 ]]; then
-    PROXY_ENDPOINT="$(bash "$RESOLVE_DIR/resolve_proxy_ip.sh" --quiet)" || exit 1
-    if [[ "$NETWORK_MODE" == port && "${PROXY_ENDPOINT%:*}" == 127.* ]]; then
-        echo '[ERROR] bridge 容器无法使用宿主机的127.x隧道；请使用host网络或显式指定容器可达的 PROXY_IP。' >&2
-        exit 1
+    if [[ ! -f "$src" ]]; then
+        echo "[WARN] 找不到${label}源文件：$src" >&2
+        return 1
     fi
-fi
 
-# 模板带版本号；旧版、v1/v2和配置变化均会升级，已有内容先备份。
-_proxy_tmp="$(umask 077; mktemp "${PROXY_FILE}.XXXXXX")"
-{
-    printf '#!/usr/bin/env bash\nAFD_PROXY_TEMPLATE_VERSION=3\n'
-    printf '_afd_proxy_cache_default=%q\n' "$PROXY_CACHE"
-    printf 'export PROXY_CACHE="${PROXY_CACHE:-$_afd_proxy_cache_default}"\n'
-    printf '_afd_proxy_fallback=%q\n' "$PROXY_ENDPOINT"
-    cat <<'AFD_PROXY_EOF'
-# 每次加载重新解析；显式覆盖也必须经过同一解析器校验。
-_afd_generated_clear()
-{
-    ip_addr=''
-    unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY PIP_PROXY
-    unset AFD_PROXY_ENDPOINT AFD_PROXY_PORT
-}
-_afd_generated_setup()
-{
-    local here endpoint='' remaining started=$SECONDS budget="${AFD_RESOLVE_DEADLINE:-15}"
-    here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || return 1
-    endpoint="$(bash "$here/resolve_proxy_ip.sh" --quiet)" || endpoint=''
-    if [[ -z "$endpoint" && -z "${PROXY_IP:-}" && -z "${PROXY_PORT:-}" && -n "$_afd_proxy_fallback" ]]; then
-        if [[ "$budget" =~ ^[1-9][0-9]{0,4}$ ]] && (( budget <= 86400 )); then
-            remaining=$(( budget - (SECONDS - started) ))
-            if (( remaining > 0 )) && bash "$here/resolve_proxy_ip.sh" \
-                    --deadline "$remaining" --check "$_afd_proxy_fallback" --quiet; then
-                endpoint="$_afd_proxy_fallback"
-            fi
+    src_real="$(readlink -f "$src" 2>/dev/null || echo "$src")"
+    dst_real="$(readlink -f "$dst" 2>/dev/null || true)"
+
+    # 同一文件时 cp 会报 "are the same file" 并让 set -e 直接退出
+    # （脚本把自己复制到 /home/<目录名> 之后再运行就会走到这里）。
+    if [[ -n "$dst_real" && "$src_real" == "$dst_real" ]]; then
+        echo "[INFO] ${label}已在位：$dst"
+        return 0
+    fi
+
+    # 内容不同才动它，且先备份：解析器这类文件是允许升级的。
+    if [[ -f "$dst" ]]; then
+        if cmp -s "$src_real" "$dst"; then
+            echo "[INFO] ${label}内容一致，跳过：$dst"
+            return 0
         fi
+        cp -f "$dst" "${dst}.bak_$(date +%Y%m%d%H%M%S)" 2>/dev/null \
+            && echo "[INFO] ${label}旧版本已备份（${dst}.bak_*）"
     fi
-    [[ -n "$endpoint" ]] || return 1
-    export ip_addr="${endpoint%:*}"
-    export AFD_PROXY_PORT="${endpoint##*:}" AFD_PROXY_ENDPOINT="$endpoint"
-export http_proxy="http://p_atlas:proxy%40123@${AFD_PROXY_ENDPOINT}"
-    export https_proxy="$http_proxy" HTTP_PROXY="$http_proxy" HTTPS_PROXY="$http_proxy"
-    export PIP_PROXY="$http_proxy"
-    export no_proxy="127.0.0.1,localhost,local,.local" NO_PROXY="127.0.0.1,localhost,local,.local"
-    export GIT_SSL_NO_VERIFY=1
+
+    mkdir -p "$(dirname "$dst")"
+    cp -f "$src_real" "$dst" || {
+        echo "[ERROR] 安装${label}失败：$src → $dst" >&2
+        return 1
+    }
+    chmod "$mode" "$dst"
+    echo "[INFO] ${label}已安装：$dst"
+    return 0
 }
-_afd_generated_trace=0
-if [[ "$-" == *x* ]]; then
-    set +x
-    _afd_generated_trace=1
-fi
-if _afd_generated_setup; then
-    _afd_generated_status=0
-else
-    _afd_generated_clear
-    echo '[afd-proxy] 代理解析及 fallback 均失败，已清空代理环境变量。' >&2
-    _afd_generated_status=1
-fi
-unset -f _afd_generated_setup _afd_generated_clear
-unset _afd_proxy_fallback _afd_proxy_cache_default
-if [[ "$_afd_generated_trace" == 1 ]]; then
-    unset _afd_generated_trace
-    set -x
-else
-    unset _afd_generated_trace
-fi
-if [[ "$_afd_generated_status" == 0 ]]; then
-    unset _afd_generated_status
-    return 0 2>/dev/null || exit 0
-fi
-unset _afd_generated_status
-return 1 2>/dev/null || exit 1
-AFD_PROXY_EOF
-} > "$_proxy_tmp"
-if [[ -f "$PROXY_FILE" ]] && cmp -s -- "$_proxy_tmp" "$PROXY_FILE"; then
-    rm -- "$_proxy_tmp"
-else
-    if [[ -f "$PROXY_FILE" ]]; then
-        cp -p -- "$PROXY_FILE" "${PROXY_FILE}.bak.$(date +%Y%m%d_%H%M%S).$$"
+
+_install_proxy_impl()
+{
+    local src="${RESOLVE_DIR}/proxy.sh"
+    local impl="${USER_HOME}/shell-utils/proxy.sh"
+
+    if [[ -f "$impl" ]]; then
+        echo "[INFO] 代理实现已存在，保持不动："
+        echo "       $impl"
+        echo "       升级：手工对比替换（本脚本不覆盖已有实现）"
+        return 0
     fi
-    chmod 600 "$_proxy_tmp"
-    mv -- "$_proxy_tmp" "$PROXY_FILE"
+    if [[ ! -f "$src" ]]; then
+        echo "[ERROR] 找不到代理实现：$impl 不存在，同目录也没有 proxy.sh（$src）" >&2
+        echo "        请把 proxy.sh 与 create_container.sh 放在一起再运行。" >&2
+        return 1
+    fi
+    if grep -q '^_afd_proxy_impl=' "$src"; then
+        echo "[ERROR] 同目录的 proxy.sh 只是转发壳，不是实现。" >&2
+        echo "        请把真正的 proxy.sh 放到 ${USER_HOME}/shell-utils/ 后再运行。" >&2
+        return 1
+    fi
+    _install_file "$src" "$impl" 644 '代理实现'
+}
+
+_install_resolver()
+{
+    local src="${RESOLVE_DIR}/resolve_proxy_ip.sh"
+    local dst="${USER_HOME}/shell-utils/resolve_proxy_ip.sh"
+
+    # 脚本被复制到 /home/<目录名>/ 之后再运行时，RESOLVE_DIR 里未必还有解析器
+    # （它已经装在 shell-utils/ 里了），此时把 dst 当源，等价于"已在位"。
+    [[ -f "$src" ]] || src="$dst"
+    _install_file "$src" "$dst" 755 'IP resolver'
+}
+
+_write_proxy_shim()
+{
+    local impl="${USER_HOME}/shell-utils/proxy.sh"
+
+    cat > "$PROXY_FILE" <<EOF
+#!/usr/bin/env bash
+# 由 create_container.sh 生成：只做转发，实现见 ${impl}
+# 换实现：export AFD_PROXY_IMPL=/path/to/proxy.sh，不要改本文件。
+_afd_proxy_impl="\${AFD_PROXY_IMPL:-${impl}}"
+if [[ -f "\$_afd_proxy_impl" ]]; then
+    # shellcheck disable=SC1090
+    source "\$_afd_proxy_impl"
+else
+    echo "[ERROR] 找不到代理实现：\$_afd_proxy_impl" >&2
+    echo "[ERROR] 请把 proxy.sh 放到 \$(dirname "\$_afd_proxy_impl") 里，或设 AFD_PROXY_IMPL 指向它。" >&2
+    return 1 2>/dev/null || exit 1
 fi
-chmod 600 "$PROXY_FILE"
+EOF
+    chmod 600 "$PROXY_FILE"
+    echo "[INFO] 转发壳已写入：$PROXY_FILE"
+}
+
+echo
+echo "[INFO] Preparing proxy (impl + resolver + shim)..."
+
+_install_proxy_impl || exit 1
+_install_resolver || true
+
+if [[ -f "$PROXY_FILE" ]] \
+    && ! grep -q '^_afd_proxy_impl=' "$PROXY_FILE"; then
+
+    _bak="${PROXY_FILE}.bak_$(date +%Y%m%d%H%M%S)"
+    echo "[INFO] $PROXY_FILE 是旧格式（自己实现解析/写死 IP），改为转发壳"
+    if cp -f "$PROXY_FILE" "$_bak"; then
+        echo "[INFO] 原文件已备份：$_bak"
+    else
+        echo "[WARN] 旧文件备份失败，仍然继续（原内容会丢）" >&2
+    fi
+    unset _bak
+
+fi
+
+_write_proxy_shim
+
+
+# =============================================================================
+# 3.1 PROXY_IP / PROXY_PORT 显式覆盖（可选）
+# =============================================================================
+#
+# 默认不用设：实现会按 SSH 来源 IP → 127.0.0.1:18080 隧道 → 缓存 自动解析。
+# 需要时 export 一下（docker exec 不继承宿主机 shell 变量，容器里要单独传）：
+#
+#   PROXY_IP=<当前绿区IP> bash create_container.sh ...
+#   PROXY_IP=<IP> PROXY_PORT=18080 bash create_container.sh ...
+#
+# =============================================================================
+
+if [[ -n "${PROXY_IP:-}" ]]; then
+    case "$PROXY_IP" in
+        *:* )
+            echo "[ERROR] PROXY_IP 只写主机/IP，不要带端口：'$PROXY_IP'" >&2
+            echo "        端口请用 PROXY_PORT（默认 8080）。" >&2
+            exit 2
+            ;;
+    esac
+    export PROXY_IP
+    echo "[INFO] 使用显式 PROXY_IP=$PROXY_IP"
+fi
+
+if [[ -n "${PROXY_PORT:-}" ]]; then
+    if [[ ! "$PROXY_PORT" =~ ^[0-9]{1,5}$ ]] \
+        || (( 10#$PROXY_PORT < 1 || 10#$PROXY_PORT > 65535 )); then
+        echo "[ERROR] Invalid PROXY_PORT: $PROXY_PORT" >&2
+        exit 2
+    fi
+    export PROXY_PORT
+    echo "[INFO] 使用显式 PROXY_PORT=$PROXY_PORT"
+fi
+
+
+# =============================================================================
+# 3.2 需要透传进容器的代理配置
+# =============================================================================
+#
+# docker run / docker exec 都不继承宿主 shell 的变量：只靠 .proxy_auth 能覆盖
+# 交互路径，但 `PROXY_PASSWORD=xxx bash create_container.sh ...`（CI / 非交互）
+# 到了容器里就丢了，容器只能重新解析并失败。这里把调用者显式设置过的项透传。
+#
+# 口令只进 docker exec（不进 docker run）：exec 的 env 不落进容器配置，
+# `docker inspect` 看不到；docker run --env 会写进容器的 Env，等于落盘。
+#
+DOCKER_PROXY_ENV=()
+for _afd_v in PROXY_IP PROXY_PORT PROXY_USER PROXY_INSECURE_SSL PROXY_CRED_FILE AFD_PROXY_IMPL; do
+    if [[ -n "${!_afd_v:-}" ]]; then
+        DOCKER_PROXY_ENV+=(--env "${_afd_v}=${!_afd_v}")
+    fi
+done
+DOCKER_EXEC_ENV=()
+if [[ -n "${PROXY_PASSWORD:-}" ]]; then
+    DOCKER_EXEC_ENV+=(--env "PROXY_PASSWORD=${PROXY_PASSWORD}")
+fi
+unset _afd_v
+
 
 # =============================================================================
 # 4. Host 当前脚本加载 proxy
 # =============================================================================
 
-_load_proxy_file
-export GIT_SSL_NO_VERIFY=1
-echo "[INFO] Proxy endpoint: ${AFD_PROXY_ENDPOINT:-<offline>}"
+echo
+echo "[INFO] Loading proxy on host..."
+
+# shellcheck disable=SC1090
+source "$PROXY_FILE" || true
+
+if [[ -z "${ip_addr:-}" ]]; then
+    echo "[ERROR] 代理不可用（地址解析失败或缺凭据），停在这里，免得写出坏配置。" >&2
+    echo "        地址：bash ${USER_HOME}/shell-utils/resolve_proxy_ip.sh --verify" >&2
+    echo "        凭据：交互终端里 source ${USER_HOME}/shell-utils/proxy.sh 一次（会存 .proxy_auth,600）" >&2
+    echo "              或 PROXY_PASSWORD=... bash $0 ..." >&2
+    echo "        确实要离线建容器：AFD_ALLOW_NO_PROXY=1 bash $0 ..." >&2
+    [[ "${AFD_ALLOW_NO_PROXY:-0}" == 1 ]] || exit 1
+fi
+
+# 不再 export GIT_SSL_NO_VERIFY：TLS 由 proxy.sh 按 PROXY_INSECURE_SSL 决定，
+# 那行只影响 docker CLI 子进程，既到不了宿主 git 也到不了容器，纯误导。
+
+echo "[INFO] ip_addr=${ip_addr:-<none>} endpoint=${AFD_PROXY_ENDPOINT:-<none>}"
 
 
 # =============================================================================
@@ -743,30 +802,6 @@ else
     chmod +x "$SCRIPT_PATH"
 
 fi
-
-# 同步离线 GSM8K 资源到 /home 的共享目录，供复制后的容器初始化脚本使用。
-RESOURCE_SOURCE_DIR="$(dirname -- "$CURRENT_SCRIPT")"
-DATA_SOURCE_DIR="$RESOURCE_SOURCE_DIR/../datasets"
-if [[ -f "$RESOURCE_SOURCE_DIR/datasets/gsm8k.manifest.json" ]]; then
-    DATA_SOURCE_DIR="$RESOURCE_SOURCE_DIR/datasets"
-fi
-for resource in install_gsm8k.sh datasets/gsm8k.zip datasets/gsm8k.manifest.json datasets/GSM8K.LICENSE; do
-    case "$resource" in
-        datasets/*) resource_source="$DATA_SOURCE_DIR/${resource#datasets/}" ;;
-        *) resource_source="$RESOURCE_SOURCE_DIR/$resource" ;;
-    esac
-    resource_target="$USER_HOME/$resource"
-    if [[ ! -f "$resource_source" ]]; then
-        echo "[ERROR] 缺少内置 GSM8K 资源：$resource_source；请同步完整 shell-utils 仓库。" >&2
-        exit 1
-    fi
-    if [[ ! "$resource_source" -ef "$resource_target" ]]; then
-        mkdir -p -- "$(dirname -- "$resource_target")"
-        cp -- "$resource_source" "$resource_target"
-    fi
-done
-chmod +x "$USER_HOME/install_gsm8k.sh"
-echo "[INFO] 内置 GSM8K 数据包及部署脚本已同步到 $USER_HOME"
 
 
 # =============================================================================
@@ -877,6 +912,8 @@ if docker container inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
 
         echo "[INFO] Container started."
 
+        NEEDS_POST_SETUP=1
+
     fi
 
 else
@@ -890,6 +927,7 @@ else
     docker run \
         --name "$CONTAINER_NAME" \
         --env "AFD_HOME_NAME=$AFD_HOME_NAME" \
+        "${DOCKER_PROXY_ENV[@]}" \
         --runtime=runc \
         --user root \
         --interactive \
@@ -943,6 +981,18 @@ else
     echo
     echo "[INFO] Container created successfully."
 
+    NEEDS_POST_SETUP=1
+
+fi
+
+
+# 容器重建/重启后这两项都不持久（见工作区 AGENTS.md）。这里只提醒、不代做：
+# 机器和镜像路径不同，写死反而更容易出错。
+if [[ "${NEEDS_POST_SETUP:-0}" == 1 ]]; then
+    echo
+    echo "[WARN] 新容器（或刚重启）还要补两步，否则 /dev/shm 和 c++ 头文件会踩老坑：" >&2
+    echo "         docker exec ${CONTAINER_NAME} mount -o remount,size=512g /dev/shm" >&2
+    echo "         docker exec ${CONTAINER_NAME} ln -sfn 14.3.0 /usr/local/Ascend/ascend-toolkit/latest/include/c++/7.3.0" >&2
 fi
 
 
@@ -971,17 +1021,23 @@ fi
 echo
 echo "==================================================================="
 echo "[INFO] Entering container: $CONTAINER_NAME"
-echo "[INFO] Proxy IP: ip_addr=$ip_addr"
+echo "[INFO] Proxy: ip_addr=${ip_addr:-<none>} endpoint=${AFD_PROXY_ENDPOINT:-<none>}"
 echo "==================================================================="
 echo
 
 
+# 只在真有终端时才给 docker exec 加 -t：ssh 里直接跑（没有 TTY）加 -t 会报
+# "the input device is not a TTY"，把建好的容器判成失败。
+DOCKER_EXEC_TTY=()
+if [[ -t 0 && -t 1 ]]; then
+    DOCKER_EXEC_TTY+=(-t)
+fi
+
 exec docker exec \
     --user root \
     --env "AFD_HOME_NAME=$AFD_HOME_NAME" \
-    --env "AFD_ALLOW_NO_PROXY=$AFD_ALLOW_NO_PROXY" \
-    --env "PROXY_CACHE=$PROXY_CACHE" \
-    -it \
+    "${DOCKER_PROXY_ENV[@]}" \
+    "${DOCKER_EXEC_ENV[@]}" \
+    -i "${DOCKER_EXEC_TTY[@]}" \
     "$CONTAINER_NAME" \
     bash "$SCRIPT_PATH" --inside-container
-

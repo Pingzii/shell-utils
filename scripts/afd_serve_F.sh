@@ -4,6 +4,55 @@
 # waits only 1801 s for all clients to join).
 # Same env knobs as afd_serve_A.sh; GATE_ON_ATTENTION and QUANT_MODE and
 # the DBO thresholds MUST match the attention side.
+
+# ============================================================================
+# 用法示例（从 shell-utils 仓库根目录执行）
+# 先在一个终端启动 F，再在另一个终端启动 A；下面每组都是两端配套命令。
+# 两端的 GATE_ON_ATTENTION、QUANT_MODE、DBO、DBO_DEC、DBO_PRE、执行模式应保持一致。
+# 默认：DBO=0，ENFORCE_EAGER=0（图模式），QUANT_MODE=0，GATE_ON_ATTENTION=true。
+#
+# 1. 默认：关闭 DBO，开启图模式，BF16 传输，gate 在 Attention：
+#    bash scripts/afd_serve_F.sh
+#    bash scripts/afd_serve_A.sh
+#
+# 2. 开启 DBO（decode/prefill 阈值可选，默认 32/512）：
+#    DBO=1 DBO_DEC=32 DBO_PRE=512 bash scripts/afd_serve_F.sh
+#    DBO=1 DBO_DEC=32 DBO_PRE=512 bash scripts/afd_serve_A.sh
+#    关闭 DBO：两端都设 DBO=0，DBO_DEC/DBO_PRE 此时不生效。
+#
+# 3. 关闭图模式，使用 eager（两种写法等价）：
+#    bash scripts/afd_serve_F.sh --enforce-eager
+#    bash scripts/afd_serve_A.sh --enforce-eager
+#    或：
+#    ENFORCE_EAGER=1 bash scripts/afd_serve_F.sh
+#    ENFORCE_EAGER=1 bash scripts/afd_serve_A.sh
+#    开启图模式：两端都设 ENFORCE_EAGER=0，且不要传 --enforce-eager。
+#    图模式配置为 FULL_DECODE_ONLY；命令行 --enforce-eager 优先于环境变量。
+#
+# 4. 开启 MXFP8 A2E 传输量化：
+#    QUANT_MODE=4 bash scripts/afd_serve_F.sh
+#    QUANT_MODE=4 bash scripts/afd_serve_A.sh
+#    关闭 MXFP8 传输量化、恢复 BF16：两端都设 QUANT_MODE=0。
+#    注意：这里控制 AFD connector 的传输量化，不是模型权重量化，
+#    也不改变 KV_CACHE_DTYPE（默认 fp8）。
+#
+# 5. 关闭 gate_on_attention，将 gate 计算放到 FFN：
+#    GATE_ON_ATTENTION=false bash scripts/afd_serve_F.sh
+#    GATE_ON_ATTENTION=false bash scripts/afd_serve_A.sh
+#    开启 gate_on_attention、放回 Attention：两端都设 GATE_ON_ATTENTION=true。
+#    此变量使用 true/false，不使用 1/0。
+#
+# 6. 组合：DBO 开 + 图模式开 + MXFP8 传输 + gate 在 FFN：
+#    DBO=1 ENFORCE_EAGER=0 QUANT_MODE=4 GATE_ON_ATTENTION=false bash scripts/afd_serve_F.sh
+#    DBO=1 ENFORCE_EAGER=0 QUANT_MODE=4 GATE_ON_ATTENTION=false bash scripts/afd_serve_A.sh
+#
+# 7. 组合：DBO 关 + eager + BF16 传输 + gate 在 Attention：
+#    DBO=0 QUANT_MODE=0 GATE_ON_ATTENTION=true bash scripts/afd_serve_F.sh --enforce-eager
+#    DBO=0 QUANT_MODE=0 GATE_ON_ATTENTION=true bash scripts/afd_serve_A.sh --enforce-eager
+#
+# 上述 VAR=value 只作用于该次命令；若终端中已 export 其他配置，
+# 请显式设置需要比较的全部开关，避免沿用旧值。
+# ============================================================================
 set -euo pipefail
 
 # 默认使用图模式；传入 --enforce-eager 或 ENFORCE_EAGER=1 选择 eager。

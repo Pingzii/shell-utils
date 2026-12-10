@@ -9,9 +9,9 @@
 # 用法示例（从 shell-utils 仓库根目录执行）
 # 先在一个终端启动 F，再在另一个终端启动 A；下面每组都是两端配套命令。
 # 两端的 GATE_ON_ATTENTION、QUANT_MODE、DBO、DBO_DEC、DBO_PRE、执行模式应保持一致。
-# 默认：DBO=0，ENFORCE_EAGER=0（图模式），QUANT_MODE=0，GATE_ON_ATTENTION=true。
+# 默认：DBO=0，ENFORCE_EAGER=0（图模式），QUANT_MODE=0，GATE_ON_ATTENTION=false。
 #
-# 1. 默认：关闭 DBO，开启图模式，BF16 传输，gate 在 Attention：
+# 1. 默认：关闭 DBO，开启图模式，BF16 传输，gate 在 FFN：
 #    bash scripts/afd_serve_F.sh
 #    bash scripts/afd_serve_A.sh
 #
@@ -85,7 +85,7 @@ MAX_NUM_SEQS="${MAX_NUM_SEQS:-128}"
 ATTN_RANKS="${ATTN_RANKS:-4}"
 FFN_RANKS="${FFN_RANKS:-4}"
 
-GATE_ON_ATTENTION="${GATE_ON_ATTENTION:-true}"
+GATE_ON_ATTENTION="${GATE_ON_ATTENTION:-false}"
 QUANT_MODE="${QUANT_MODE:-0}"
 DBO="${DBO:-0}"
 DBO_DEC="${DBO_DEC:-32}"

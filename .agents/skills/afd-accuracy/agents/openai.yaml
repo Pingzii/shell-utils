@@ -1,4 +1,4 @@
 interface:
   display_name: "afd-accuracy"
-  short_description: "Run GSM8K against an AFD service and apply user-configured a"
+  short_description: "Evaluate scenario accuracy and enforce acceptance gates"
   default_prompt: "Use $afd-accuracy with my shell-utils checkout and report verified results and blockers."

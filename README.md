@@ -54,7 +54,7 @@ tests/      不依赖真实 NPU 的回归测试
 | [discover_vllm_model.py](scripts/discover_vllm_model.py) | 发现真实服务端口、模型名和本机权重路径 | 可访问服务的环境 / `python3` | stdout JSON，失败信息在 stderr；不安装或修改服务 |
 | [install_gsm8k.sh](scripts/install_gsm8k.sh) | 校验并部署内置 GSM8K，不联网下载数据 | AISBench 环境 / `bash` | `ais_bench/datasets/gsm8k/`，不同旧数据先备份 |
 | [test_openai_api.sh](scripts/test_openai_api.sh) | OpenAI 兼容模型列表与聊天接口冒烟检查 | 可访问 Attention API 的环境 / `bash` | 回复、finish_reason、usage；不是精度/性能基准 |
-| [afd_prof_run.sh](scripts/afd_prof_run.sh) | 启用 plugin profiler 并启动一个 AFD 角色 | NPU 容器 / `bash` | 先 F 后 A；`--print` 只预览，不创建目录或启动服务 |
+| [afd_prof_run.sh](scripts/afd_prof_run.sh) | 启用 plugin profiler 并启动一个 AFD 角色 | NPU 容器 / `bash` | 必须以 `--serve-script` 指定场景启动器；先 F 后 A；`--print` 只预览 |
 | [prof_env_attn.sh](scripts/prof_env_attn.sh) / [prof_env_ffn.sh](scripts/prof_env_ffn.sh) | 分别设置 A/F profiler 环境 | 实际启动角色的 shell / `source` | 共用 `prof_env.sh`；参数化根目录、schedule，不修改已运行 worker |
 | [parse_profiles.py](scripts/parse_profiles.py) | 离线 analyse、产物和数量检查 | 匹配 torch_npu 的容器 / `python3` | `--check-only` 无 NPU 导入；缺侧/缺产物/空产物/数量不符返回非零 |
 | [vllm_build_latest.sh](scripts/vllm_build_latest.sh) | 构建两个上游 main，作为独立对照栈 | 专用 Ascend 容器 / `bash` | 替换当前 Python 的 vLLM/vLLM-Ascend，不装 afd-plugin |

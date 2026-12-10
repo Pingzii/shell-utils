@@ -5,7 +5,7 @@
 
 ## 配置与运行目录
 
-复制仓库 `docs/agent-skills.example.json` 到本地独立文件，填实际主机、容器 digest、完整源码 SHA、模型/checkpoint、拓扑、全部开关、精度标准和负载。
+按[场景契约](../../../../docs/scenario-contract.md)从 `docs/agent-skills.example.json` 创建本次完整配置，填实际主机、容器 digest、完整源码 SHA、模型/checkpoint、启动脚本/参数、拓扑、全部开关、精度标准和负载。通用模板无预选模型、版本或运行参数；具体值只从本次场景取得。
 样例阈值是 null，必须由用户或已批准的验收配置确定；不能用历史数字补上。
 用新目录初始化（不覆盖任何已有 run）：
 

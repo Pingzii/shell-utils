@@ -55,4 +55,4 @@ P0：资源已检查且配置完整；P1：容器内实际设备、SOC、Python 
 已有容器复用同样要验收。授权范围、实际写入和回滚方法写入 interventions；格式见公共契约。
 
 ## 索引
-[容器/代理说明](../../../README.md)、[代理](../../../docs/proxy.md)、[SSL](../../../docs/afd_preflight.md)。
+[场景契约](../../../docs/scenario-contract.md)、[代理](../../../docs/proxy.md)、[SSL](../../../docs/afd_preflight.md)。

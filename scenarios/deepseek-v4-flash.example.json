@@ -1,0 +1,40 @@
+{
+  "goal": "e2e",
+  "profiling_requested": true,
+  "scenario": {
+    "name": "deepseek-v4-flash",
+    "source_file": "scenarios/deepseek-v4-flash.example.json"
+  },
+  "machine": {"host": null, "soc_observed": null, "resource_reservation": null},
+  "container": {"name": null, "image_digest": null, "reuse": false},
+  "source": {
+    "shell_utils_commit": null, "vllm_commit": null,
+    "vllm_ascend_commit": null, "afd_plugin_commit": null
+  },
+  "deployment": {
+    "model_path": null, "checkpoint_revision": null,
+    "served_model_name": "DeepSeek-V4-Flash",
+    "attention_serve_script": "scripts/afd_serve_A.sh",
+    "ffn_serve_script": "scripts/afd_serve_F.sh",
+    "attention_serve_args": [], "ffn_serve_args": [],
+    "attention_devices": [0, 1, 2, 3], "ffn_devices": [4, 5, 6, 7],
+    "attention_dp": 4, "ffn_dp": 4, "tp": 1,
+    "connector": "CAMP2pAFDConnector",
+    "attention_port": 18000, "ffn_port": 18010, "connector_port": 6239,
+    "gate_on_attention": false, "quant_mode": 0, "dbo": false,
+    "execution": "graph", "max_model_len": 18432, "max_num_seqs": 128,
+    "max_num_batched_tokens": 3072, "block_size": 32, "kv_cache_dtype": "fp8"
+  },
+  "accuracy": {
+    "backend": "aisbench-gsm8k", "runner_script": "scripts/aisbench_run.sh",
+    "runner_args": [],
+    "dataset": "gsm8k", "sample_count": 1319, "threshold_percent": null,
+    "baseline_percent": null, "max_drop_pp": null, "max_out_len": 2048
+  },
+  "performance": {
+    "backend": "aisbench-synthetic", "runner_script": "scripts/aisbench_run.sh",
+    "runner_args": [],
+    "input_len": 8192, "output_len": 32, "request_count": 128,
+    "global_concurrency": [128], "repetitions": 3, "streaming": false
+  }
+}

@@ -1,6 +1,6 @@
 ---
 name: afd-performance
-description: "Benchmark AFD with AISBench after accuracy acceptance, preserving workload, streaming semantics and profiler-free comparisons. Use for throughput, latency and concurrency sweeps."
+description: "Benchmark an AFD deployment after accuracy acceptance, preserving scenario workload, streaming semantics and profiler-free comparisons. Use for throughput, latency and concurrency sweeps."
 ---
 
 # AFD 正式性能测试
@@ -11,7 +11,8 @@ P6 或独立 benchmark；输入本次部署 fingerprint、已通过 P5 的证据
 
 ## 配置决策与执行
 确认服务端两侧 profiler 全部关闭，不能只 unset 客户端环境。若必须重启已有服务，先取得停服授权；使用同构建和配置，另存进程身份。
-当前 `aisbench_run.sh` 写死 `stream=False`，perf `ignore_eos=True`；全局并发由客户端控制，不能乘以 DP 再当请求并发。记录每 DP 的 max-num-seqs 与全局并发各自的值。
+从[场景配置](../../../docs/scenario-contract.md)选择性能后端和参数；全局并发由客户端控制，不能乘以 DP 再当请求并发。记录每 DP 的 max-num-seqs 与全局并发各自的值。
+选择现有 `aisbench_run.sh` 时，核对其 `stream=False`、perf `ignore_eos=True`；以下命令仅属于该后端。场景提供其他 runner 时，读取其真实语法并保留同样的指标/证据约束。
 ```bash
 cd "$SHELL_UTILS_ROOT"
 set -o pipefail
@@ -35,4 +36,4 @@ P6 通过须 `profiling_enabled=false`、零失败、正吞吐和有效结果证
 perf 低于基线先查成功率、token 定义、负载、并发、版本/图命中与采样窗口，再触发 profiling；不能仅由吞吐推断 IO-bound 或算力瓶颈。
 新配置/服务版本需要新 run 和适用的精度证据。共享 AISBench 配置不能同时写；恢复自己备份前核对没有其他人后续修改。停服务、占设备或安装包遵守授权边界。
 报告含 workload、streaming、A/F TP/DP/EP/设备、gate/quant/DBO/图、版本、原始轮次、吞吐与时延定义、baseline 和百分比。
-[评测入口](../../../docs/gsm8k.md)、[历史流式实验手册](../../../docs/afd_deepseek_v4_perf_green_runbook.md) 的配置/CLI 与当前 wrapper 不同，不可混用。
+[场景与后端配置](../../../docs/scenario-contract.md)。

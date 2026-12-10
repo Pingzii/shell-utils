@@ -159,6 +159,9 @@ class ProfileLaunchTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.env = dict(os.environ, AFD_PROF_ROOT=(self.root / "traces").as_posix())
+        self.serve = self.root / "scenario-serve.sh"
+        self.serve.write_text("exit 0\n", encoding="utf-8", newline="\n")
+        self.serve_arg = " --serve-script " + shlex.quote(self.serve.as_posix())
 
     def bash(self, code):
         return subprocess.run(
@@ -183,7 +186,9 @@ class ProfileLaunchTests(unittest.TestCase):
 
     def test_print_handles_aliases_and_creates_no_output(self):
         for role, side in (("a", "attn"), ("attention", "attn"), ("f", "ffn")):
-            result = self.bash(f"bash scripts/afd_prof_run.sh {role} same_run --print")
+            result = self.bash(
+                f"bash scripts/afd_prof_run.sh {role} same_run --print" + self.serve_arg
+            )
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn(f"Role={side}", result.stdout)
             self.assertIn(f"/same_run/{side}", result.stdout)
@@ -191,12 +196,22 @@ class ProfileLaunchTests(unittest.TestCase):
 
     def test_invalid_name_unknown_flag_and_unbounded_schedule_are_rejected(self):
         for args in ("attn ../escape --print", "attn run --typo", "npu run --print"):
-            result = self.bash("bash scripts/afd_prof_run.sh " + args)
+            result = self.bash("bash scripts/afd_prof_run.sh " + args + self.serve_arg)
             self.assertEqual(result.returncode, 2)
         self.env["PROF_ACTIVE"] = "0"
         self.assertEqual(
-            self.bash("bash scripts/afd_prof_run.sh attn run --print").returncode, 2
+            self.bash(
+                "bash scripts/afd_prof_run.sh attn run --print" + self.serve_arg
+            ).returncode,
+            2,
         )
+        self.assertFalse((self.root / "traces").exists())
+
+    def test_no_scenario_launcher_never_falls_back_to_a_model_default(self):
+        for options in ("", " --print"):
+            result = self.bash("bash scripts/afd_prof_run.sh attn run" + options)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("--serve-script is required", result.stderr)
         self.assertFalse((self.root / "traces").exists())
 
     def test_exec_preserves_exit_status_arguments_and_cannot_reuse_role_directory(self):

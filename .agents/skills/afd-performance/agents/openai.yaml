@@ -1,4 +1,4 @@
 interface:
   display_name: "afd-performance"
-  short_description: "Benchmark AFD with AISBench after accuracy acceptance, prese"
+  short_description: "Benchmark scenario throughput and latency after acceptance"
   default_prompt: "Use $afd-performance with my shell-utils checkout and report verified results and blockers."

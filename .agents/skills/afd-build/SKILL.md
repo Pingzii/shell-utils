@@ -48,7 +48,7 @@ print('AFD_OPS_OK')
 PY
 ```
 该 marker 不是全部验收：build 对缺少 kernel/库只 WARN，不保证非零退出。逐一核对 `$AFD_ROOT/afd-plugin/afd_plugin/_cann_ops_custom/vendors/afd-plugin` 下 `op_api/lib/libcust_opapi.so`、实际 SOC 对应的 a2e/e2a kernel，以及目标版本 API 的实际加载/签名；文件存在不等于加载成功。
-MXFP8 还须加载构建真正支持该 dtype/mode，schema 参数探针不能单独证明能力。若该版本 loader 路径已变，查该版本源码，不伪造替代函数。
+场景要求的传输 dtype/mode 还须核对构建的实际能力，schema 参数探针不能单独证明能力。若该版本 loader 路径已变，查该版本源码，不伪造替代函数。
 P2 结果要求 marker、imports、required_ops、required_libraries 全部实际通过。失败保留完整脱敏日志和首次错误，不写成功 stamp/记录。
 
 ## 异常与授权

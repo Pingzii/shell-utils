@@ -53,6 +53,8 @@ def validate(root):
     documents = list(base.rglob("*.md")) + [
         root / "docs/agent-skills.md",
         root / "docs/agent-capabilities.md",
+        root / "docs/scenario-contract.md",
+        root / "docs/profiling.md",
     ]
     for path in documents:
         text = path.read_text(encoding="utf-8")

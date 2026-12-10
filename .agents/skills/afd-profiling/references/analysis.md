@@ -4,7 +4,7 @@
 
 ## 先建立本次工作负载的结构
 
-在 `evidence/profiling-plan.md` 记录下列信息，并链接实际配置和日志；未知项保留未知，不套用历史 A5 跑分的值。
+在 `evidence/profiling-plan.md` 记录下列信息，并链接实际配置和日志；未知项保留未知，按本次场景确定适用字段。
 
 | 信息 | 用途 |
 | --- | --- |
@@ -21,8 +21,8 @@ AFD schedule 可能在服务就绪前已经耗尽，不能照抄 HTTP 的开始�
 
 ## 从数据到分析
 
-1. **检查字段和锚点。** 看 CSV 表头、时间单位和 trace 的 step/层标记；先选一段可以解释的稳定窗口。没有显式 step 时，用源码和重复调用序列确认边界，不按固定 43 层或调用次数硬除。prefill/decode、不同 token shape 和投机路径分别分析。
-2. **每 rank 独立汇总。** 用 `scripts/summarize_profile.py` 生成算子 count/mean/p50/p90/总时长、shape/dtype/core 分组及原始行号。流编号从本次 CSV/trace 发现，不固定 str18/str61。工具接受逐实例 kernel 表，不把 `op_statistic.csv` 的平均值当逐实例样本。
+1. **检查字段和锚点。** 看 CSV 表头、时间单位和 trace 的 step/层标记；先选一段可以解释的稳定窗口。没有显式 step 时，用源码和重复调用序列确认边界，按本次实际结构核对次数。prefill/decode、不同 token shape 和投机路径分别分析。
+2. **每 rank 独立汇总。** 用 `scripts/summarize_profile.py` 生成算子 count/mean/p50/p90/总时长、shape/dtype/core 分组及原始行号。流编号从本次 CSV/trace 发现。工具接受逐实例 kernel 表，不把 `op_statistic.csv` 的平均值当逐实例样本。
 3. **核对多流时间线。** 工具计算同一 CSV 窗口内 kernel 区间的并集和未覆盖区间，避免多流重叠被重复计时。通信/等待 kernel 也会覆盖时间，所以 coverage 不是设备利用率；未覆盖区间也不自动证明硬件空闲或 CPU 下发气泡。`step_trace_time` 的 Free 桶只能作线索，结合实际 kernel/CPU/同步事件判断。
 4. **对齐比较组。** 先核对构建、负载、阶段、shape、rank 角色，再比较 per-call 分布；forward/层耗时另从时间线锚点测量。不同采集用各自时间戳选窗，不复用同一个绝对时间区间。count 不同先查工作量/融合/窗口；缺失组不补零，不能仅凭总时长变小声称加速。
 5. **形成可核查的解释。** 每个观察给出 CSV 路径、hash、行号或 trace 事件/时间范围；再写候选原因、能推翻它的检查及未知项。用 profiler-off 的受控 A/B 测端到端收益，profiler-on 只解释其实际采样负载。
@@ -31,12 +31,14 @@ AFD schedule 可能在服务就绪前已经耗尽，不能照抄 HTTP 的开始�
 
 ## AFD 的具体归因检查
 
+按场景选择适用问题；没有对应计算分支、优化或通信路径时不要求这些结构，事件名称和依赖以被测实现为准。
+
 | 问题 | 应读的证据 | 不足以得出结论的材料 |
 | --- | --- | --- |
 | gate/shared 前移是否缩短 FFN 链 | F 的 recv 完成→返回发送，以及 A 的 attention 完成→routing 发布、shared→接收完成；同 step/层分别测 | 两侧算子累计时长相减 |
-| shared 与远端 routed 是否重叠 | A/F 时钟对齐依据、依赖边、两段开始/结束，及完整层周期 | A 上 shared 排在 send/recv 中间；`25 < 140 us` 本身 |
-| MXFP8 是否减少传输成本 | E4M3/E8M0 的 shape/dtype、有效载荷、A2E 时序、实际 FFN 预量化消费路径 | 载荷少48%就断言通信时间减半；没有独立 dequant 就断言转换成本为零 |
-| DBO 是否执行和产生重叠 | 两个 stage/通信组的实际调用、stage-local 输入输出、时间线，再做同构建 off/on | 启动 flag、graph capture 数量、两组已创建 |
+| shared 与远端 routed 是否重叠 | A/F 时钟对齐依据、依赖边、两段开始/结束，及完整层周期 | A 上 shared 排在 send/recv 中间；仅比较两段时长 |
+| 场景采用的量化传输是否减少成本 | 激活/scale 的实际 shape/dtype、有效载荷、A2E 时序、FFN 消费路径 | 从载荷比例直接推算通信耗时；没有独立 dequant 就断言转换成本为零 |
+| DBO 是否执行和产生重叠 | 场景配置的各 stage/通信组的实际调用、stage-local 输入输出、时间线，再做同构建 off/on | 启动 flag、graph capture 数量、通信组已创建 |
 | 某通信 kernel 为何变长 | 调用栈/实现、payload、peer 到达和前序依赖；核对 wait 字段定义 | 按 AllGather 名字归到 MoE，或把等待算子当纯拷贝 |
 
 同名 A2e 在 A 是发送、在 F 是接收；E2a 在 A 的观测可能包含远端计算、通信和同步等待。具体语义查被测构建。跨设备没有可靠对齐时，只报告本地链段变化，不能宣布哪一侧是关键路径。

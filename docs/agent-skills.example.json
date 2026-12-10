@@ -1,29 +1,34 @@
 {
   "goal": "e2e",
   "profiling_requested": false,
+  "scenario": {"name": null, "source_file": null},
   "machine": {"host": null, "soc_observed": null, "resource_reservation": null},
   "container": {"name": null, "image_digest": null, "reuse": true},
   "source": {
     "shell_utils_commit": null,
-    "vllm_commit": "62d4bc3c7e33b1b6c906e233e6af2d3506c482ca",
-    "vllm_ascend_commit": "7dcdb690caf879a17ab07382880d5773f5202e20",
+    "vllm_commit": null,
+    "vllm_ascend_commit": null,
     "afd_plugin_commit": null
   },
   "deployment": {
     "model_path": null, "checkpoint_revision": null, "served_model_name": null,
-    "attention_devices": [0, 1, 2, 3], "ffn_devices": [4, 5, 6, 7],
-    "attention_dp": 4, "ffn_dp": 4, "tp": 1, "connector": "CAMP2pAFDConnector",
-    "attention_port": 18000, "ffn_port": 18010, "connector_port": 6239,
-    "gate_on_attention": false, "quant_mode": 0, "dbo": false,
-    "execution": "graph", "max_model_len": 18432, "max_num_seqs": 128,
-    "max_num_batched_tokens": 3072, "block_size": 32, "kv_cache_dtype": "fp8"
+    "attention_serve_script": null, "ffn_serve_script": null,
+    "attention_serve_args": [], "ffn_serve_args": [],
+    "attention_devices": [], "ffn_devices": [],
+    "attention_dp": null, "ffn_dp": null, "tp": null, "connector": null,
+    "attention_port": null, "ffn_port": null, "connector_port": null,
+    "gate_on_attention": null, "quant_mode": null, "dbo": null,
+    "execution": null, "max_model_len": null, "max_num_seqs": null,
+    "max_num_batched_tokens": null, "block_size": null, "kv_cache_dtype": null
   },
   "accuracy": {
-    "dataset": "gsm8k", "sample_count": 1319, "threshold_percent": null,
-    "baseline_percent": null, "max_drop_pp": null, "max_out_len": 2048
+    "backend": null, "runner_script": null, "runner_args": [],
+    "dataset": null, "sample_count": null, "threshold_percent": null,
+    "baseline_percent": null, "max_drop_pp": null, "max_out_len": null
   },
   "performance": {
-    "input_len": 8192, "output_len": 32, "request_count": 128,
-    "global_concurrency": [32, 64, 128], "repetitions": 3, "streaming": false
+    "backend": null, "runner_script": null, "runner_args": [],
+    "input_len": null, "output_len": null, "request_count": null,
+    "global_concurrency": [], "repetitions": null, "streaming": null
   }
 }

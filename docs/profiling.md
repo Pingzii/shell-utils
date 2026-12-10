@@ -12,7 +12,7 @@
 | `scripts/prof_env_attn.sh` | source 后只配置 Attention profiler 环境，不创建目录 |
 | `scripts/prof_env_ffn.sh` | source 后只配置 FFN profiler 环境，不创建目录 |
 | `scripts/prof_env.sh` | 两侧共享实现，不直接执行 |
-| `scripts/afd_prof_run.sh` | 启动一个角色，`--print` 只显示配置，不建目录、不启动进程 |
+| `scripts/afd_prof_run.sh` | 显式选择场景启动脚本，启动一个角色；`--print` 不建目录、不启动进程 |
 | `scripts/parse_profiles.py` | 查找、解析、核对产物/数量，延迟导入 torch_npu |
 | `scripts/summarize_profile.py` | 离线汇总逐 rank kernel CSV，按窗口/shape 比较，保留来源行号和 hash |
 
@@ -24,27 +24,27 @@ export AFD_PROF_ROOT=/home/my_afd/tmp/prof
 RUN_NAME=gateA_bf16_graph_run1
 
 # 终端 F：先预览，确认设备/服务配置和授权，再运行
-bash scripts/afd_prof_run.sh ffn "$RUN_NAME" --print
-bash scripts/afd_prof_run.sh ffn "$RUN_NAME"
+bash scripts/afd_prof_run.sh ffn "$RUN_NAME" --serve-script "$FFN_SERVE_SCRIPT" --print
+bash scripts/afd_prof_run.sh ffn "$RUN_NAME" --serve-script "$FFN_SERVE_SCRIPT" -- "${FFN_SERVE_ARGS[@]}"
 
 # 终端 A：使用同名 run，设备仍由现有 A/F 启动配置决定
-bash scripts/afd_prof_run.sh attn "$RUN_NAME" --print
-bash scripts/afd_prof_run.sh attn "$RUN_NAME"
+bash scripts/afd_prof_run.sh attn "$RUN_NAME" --serve-script "$ATTENTION_SERVE_SCRIPT" --print
+bash scripts/afd_prof_run.sh attn "$RUN_NAME" --serve-script "$ATTENTION_SERVE_SCRIPT" -- "${ATTENTION_SERVE_ARGS[@]}"
 ```
 
-默认调用同目录 `afd_serve_F.sh` / `afd_serve_A.sh`，不改变 gate、quant、DBO 或图模式；这些变量仍须两端按已验收配置设置。默认脚本是 DSV4 场景，V4.1 等需审核过的启动脚本：
+启动脚本、参数数组和环境由[场景配置](scenario-contract.md)提供。`--serve-script` 必填，wrapper 不预选模型或启动器，不改变 gate、quant、DBO 或图模式；这些值仍须两端按已验收配置设置。
 
 ```bash
 bash scripts/afd_prof_run.sh attn "$RUN_NAME" \
   --serve-script /absolute/path/to/validated_serve_A.sh -- --enforce-eager
 ```
 
-`--` 后参数原样传给所选启动脚本，必须由该脚本真正支持。已有 A/F 脚本仅接受 `--enforce-eager`，不能把任意 vLLM 参数直接追加给它们。
+`--` 后参数原样传给所选启动脚本，必须由该脚本真正支持。先读取其真实接口，不假设任意 vLLM 参数都可以追加。
 也可保留自己的启动流程：
 
 ```bash
 source scripts/prof_env_attn.sh "$RUN_NAME"
-bash scripts/afd_serve_A.sh
+bash "$ATTENTION_SERVE_SCRIPT" "${ATTENTION_SERVE_ARGS[@]}"
 ```
 
 必须在真正启动角色的 shell 中 source；对已运行的服务再 export 不会改变 worker 环境。
@@ -82,13 +82,13 @@ curl --fail --show-error --max-time 60 -X POST http://127.0.0.1:18000/stop_profi
 在装有匹配 torch_npu 的容器内执行。解析会在每个 raw trace 目录生成/补充派生结果，不删除 raw；已满足要求的目录跳过。
 
 ```bash
-# 多个 run，每个含 attn/ffn；本例每侧期望4个原始采集目录
+# 多个 run，每个含 attn/ffn；数量按实际拓扑和每rank输出数设置
 python3 scripts/parse_profiles.py "$AFD_PROF_ROOT" \
-  --expected-traces-per-side 4 --summary "$RUN_DIR/evidence/profile-summary.json"
+  --expected-traces-per-side "$EXPECTED_TRACES_PER_SIDE" --summary "$RUN_DIR/evidence/profile-summary.json"
 
 # 只检查一个 run，要求 timeline 和 kernel 表同时存在且非空；不导入 torch_npu
 python3 scripts/parse_profiles.py "$AFD_PROF_ROOT/$RUN_NAME" --layout run \
-  --check-only --expected-traces-per-side 4 \
+  --check-only --expected-traces-per-side "$EXPECTED_TRACES_PER_SIDE" \
   --require ASCEND_PROFILER_OUTPUT/trace_view.json \
   --require ASCEND_PROFILER_OUTPUT/kernel_details.csv
 
@@ -101,7 +101,7 @@ python3 scripts/parse_profiles.py /absolute/path/to/vllm_profile --layout traces
 没有目录、没有 trace、缺侧、数量不符、analyse 异常、返回后产物缺失/为空均返回非零；summary 已存在时拒绝覆盖。
 `analysed` 只统计产物检查通过的目录；`already_ready` 表示此前已有满足要求的非空文件。
 
-数量检查**不证明 rank 唯一性**：仍须核对目录内 profiler 元信息、PID/设备/rank 和进程映射。文件检查不验证 timeline 的语义或采样窗口；不能仅有4个目录就宣布4个不同rank采集完整，也不能将“解析完成”当作根因已确定。
+数量检查**不证明 rank 唯一性**：仍须核对目录内 profiler 元信息、PID/设备/rank 和进程映射。文件检查不验证 timeline 的语义或采样窗口；目录数量达到期望也不能单独证明各rank覆盖完整，更不能将“解析完成”当作根因已确定。
 
 P7 保留原始trace、CSV、summary、采集配置、窗口、设备映射及分析结论。Profiler-on 数据始终独立于正式性能基线。
 

@@ -16,15 +16,15 @@
 | P2 | `scripts/fetch_whl.sh URL OUTPUT EXPECTED_BYTES [SHA256]` | .part续传、大小/CRC/METADATA | 默认insecure，须显式PROXY_INSECURE_SSL=0；下载不安装 | afd-build |
 | P2 | `scripts/afd_build_and_compile.sh [--force] [--preflight-only]` | 三仓构建、logs/stamp、AFD_OPS_OK | pin写死；force删源码；隐式TLS关闭/SSL修复；缺部分产物只WARN | afd-build |
 | 对照 | `scripts/vllm_build_latest.sh` / `--help` | 上游main对照构建 | 不装afd-plugin；替换当前Python包；应单独环境 | afd-build |
-| P3 | `scripts/afd_serve_F.sh [--enforce-eager]` | FFN前台启动 | exec退出码透传；默认DSV4/TP1；无受管停服 | afd-serve |
-| P3 | `scripts/afd_serve_A.sh [--enforce-eager]` | Attention前台启动 | 同上；无readiness JSON；换权重名不自动支持V4.1/Mega | afd-serve |
+| P3 | `scripts/afd_serve_F.sh [--enforce-eager]` | 已有场景的FFN前台启动器 | exec退出码透传；模型/拓扑专用，须由场景显式选择；无受管停服 | afd-serve |
+| P3 | `scripts/afd_serve_A.sh [--enforce-eager]` | 已有场景的Attention前台启动器 | 同上；无readiness JSON；切换目标需核对脚本支持范围 | afd-serve |
 | P4/P5/P6 | `python3 scripts/discover_vllm_model.py --host H --port P --model M --model-path DIR` | stdout JSON模型/路径来源 | 0/2；远程API不能推导本机权重路径 | afd-serve/accuracy/performance |
 | P4 | `scripts/test_openai_api.sh PORT [MODEL] [PROMPT]` | models/chat、usage/finish_reason | max_tokens固定512、stream=false；reasoning-only可PASS | afd-serve |
 | P5 | `scripts/install_gsm8k.sh --required --package-dir DIR` | hash/行数校验、安装数据 | 写数据并备份不同旧数据；--required使无包硬失败 | afd-accuracy |
 | P5/P6 | `scripts/aisbench_run.sh accuracy/perf --port P ...` | GSM8K/synthetic、service_info.json | 可装包/改共享配置/.bashrc；prepare-only仍写；无score gate/统一parser；stream=false | afd-accuracy/performance |
 | 可选 | `scripts/deploy_green_zone_agent.sh --help` | 安装Agent/toolkit | 可写Key/hosts/包；不自动执行 | 不自动调用 |
 | P7 | `scripts/prof_env_attn.sh` / `prof_env_ffn.sh`（source） | 导出角色schedule和trace目录 | 共用prof_env.sh，不创建目录；须在启动shell里source | afd-profiling |
-| P7 | `scripts/afd_prof_run.sh attn/ffn RUN [--print] [--serve-script FILE]` | 单角色采集启动，保留现有服务配置 | --print无写入；实跑占用设备，拒绝复用已有角色输出目录；不替用户停服 | afd-profiling |
+| P7 | `scripts/afd_prof_run.sh attn/ffn RUN --serve-script FILE [--print]` | 单角色采集启动，显式选择场景启动器 | --print无写入；缺脚本参数报错；实跑占用设备，拒绝复用已有角色输出目录；不替用户停服 | afd-profiling |
 | P7 | `scripts/parse_profiles.py ROOT --layout run --expected-traces-per-side N` | 延迟加载torch_npu，检查/补充analyse产物和数量 | --check-only不导入NPU；缺文件/空产物/数量失配非零；只验证文件和计数，不证明rank覆盖/根因 | afd-profiling |
 | P7 | `scripts/summarize_profile.py CSV --window START END --baseline CSV --baseline-window START END --output DIR` | 逐rank算子分布、shape/dtype/core分组、多流区间并集、来源行号/hash及两组对照 | 标准库离线；两组可选，输出新目录；不自动分step/校时/判断根因，coverage不是设备利用率 | afd-profiling |
 | P7原生 | vLLM启动的 `--profiler-config` + `/start_profile`、`/stop_profile` | HTTP窗口控制 | 不是AFD step schedule；不能假设覆盖外部FFN；见profiling指南 | afd-profiling |
@@ -37,7 +37,7 @@
 3. **受管生命周期与资源隔离**：owner-aware start/readiness/stop、设备预约、可配置挂载；当前依赖harness进程能力或人工终端。
 4. **API最终回答与输出预算**：当前smoke只提供基础连通性；P4需核对响应或用已安装客户端补请求。
 5. **AISBench版本适配/解析**：结果按版本提取；流式TTFT/ITL、子集/few-shot无wrapper参数。旧手册流式CLI不同于当前入口。
-6. **模型场景注册**：A/F脚本偏DSV4；V4.1的Engram/Hash/DBO需要专用配置，不能默认泛化。
+6. **场景适配**：已提供独立场景文件契约和空白配置模板；Agent读取所选场景并核对启动器、版本和后端，尚无自动注册/解析执行器。模型专属逻辑留在场景层，配置存在不等于运行时适配完成。
 7. **Profiler多版本与归因**：已有AFD环境/启动封装、离线解析和kernel汇总对照，原生vLLM按官方参数/API控制；rank唯一性、采集窗口有效性、跨设备时钟与自动根因分析仍须核实，不能从文件数量或汇总排名推断。
 
 Gap处理：使用已验证替代路径并记录来源，或停止相关阶段并提出改进。不得为全绿伪造记录。

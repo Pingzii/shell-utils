@@ -10,9 +10,9 @@
 | AFD_OPS_OK 但 kernel 缺失 | 真实加载库、SOC kernel 文件和 mode/dtype 能力 | build 对部分缺产物只 WARN；P2 不能通过 |
 | FFN 启动不返回 | 是否正在等 Attention 入组，首次错误、connector 地址 | F 启动后启动 A，再判双侧 ready；不把固定 sleep 当验收 |
 | 握手/通信卡住 | 两端 mode/gate/stage/rank、端口、版本、HCCL | 检查配置一致；不靠杀所有 python 解决；保留各 rank 日志 |
-| OOM / Engram shm 不足 | 权重大小/卡数、KV/context、宿主与容器 shm | 用户确认资源后调整；不擅自关 Engram 或占其他卡 |
+| OOM / 共享内存不足 | 权重大小/卡数、KV/context、场景声明的内存需求、宿主与容器 shm | 用户确认资源后调整；保持模型计算语义，不占其他卡 |
 | API PASS 但没最终答案 | content/reasoning/finish_reason、输出预算 | smoke 允许 reasoning-only，P4 需另核对最终 content；不能当 accuracy |
-| GSM8K 低分 | 实际1319/子集、prompt/few-shot、截断、checkpoint、采样 | 同参数对照，检查逐题失败；低于标准就阻断 P6 |
+| 精度不达标 | 场景的数据集/样本量、prompt/few-shot、截断、checkpoint、采样 | 同参数对照，检查逐题失败；低于标准就阻断 P6 |
 | 性能突变 | total vs output tokens、失败、tokenizer开销、stream、并发、版本/热身 | 当前 runner 非流式；先统一口径，不拿 TTFT=E2EL 当首 token |
 | profiler 数据不一致 | 窗口/count/stream/clock、decode vs prefill负载 | 没有原始 trace/跨设备对齐就只列假设；profiler-on 不回写正式基线 |
 

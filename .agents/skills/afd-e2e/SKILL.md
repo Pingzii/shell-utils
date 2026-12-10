@@ -8,6 +8,7 @@ description: "Plan and carry out AFD deployment on Ascend using shell-utils, wit
 ## 使用范围与输入
 将“在这台机器部署 AFD 并测精度/性能”等目标转为 P0–P8。只做规划时输出计划，不执行系统操作。
 输入为宿主/容器、SOC、镜像 digest、设备与端口、模型/checkpoint、三仓版本、A/F 拓扑、gate/quant/DBO/Graph、评测负载及用户精度标准。
+模型专属内容由场景配置提供；七个 skill 共用同一套流程，不携带具体模型、架构特性、固定拓扑或历史跑分。先按[场景契约](../../../docs/scenario-contract.md)解析本次选择，再冻结完整运行配置。
 先从实际脚本和已有记录读取能确定的值；只向用户询问仍缺且影响下一步的信息。精度阈值不可从历史示例猜测。
 
 ## 加载方式与前置
@@ -29,7 +30,7 @@ description: "Plan and carry out AFD deployment on Ascend using shell-utils, wit
 | P7 归因 | [afd-profiling](../afd-profiling/SKILL.md) | 用户要求/性能异常时另采 trace，区分观察与推断 |
 | P8 报告 | 本 skill | 通过项、失败项、未运行项、证据和后续动作 |
 
-从 [配置模板](../../../docs/agent-skills.example.json) 复制一份，填实际值；它是意图配置，不会自动转换为脚本参数。
+从 [配置模板](../../../docs/agent-skills.example.json) 复制一份，用所选场景和用户输入填实际值；空值表示待确定，不是默认值。配置由 Agent 解析为已核对的命令，不会被账本自动执行或转换为脚本参数。
 ```bash
 cd "$SHELL_UTILS_ROOT"
 python3 scripts/agent_run.py --run "$RUN_DIR" init --config "$CONFIG_FILE"

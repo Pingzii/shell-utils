@@ -12,6 +12,8 @@
 # AFD_SHELL_UTILS_REPO 可覆盖 origin URL；默认使用 Pingzii/shell-utils 的 main。
 # 代理默认需要可用；AFD_ALLOW_NO_PROXY=1 允许代理配置失败后继续（仍会尝试加载代理）。
 # 结果：创建/启动容器，写工作目录和 /root/.bashrc，最后进入容器交互 shell。
+# 所选目录下还会生成 afd_serve_A.sh、afd_serve_F.sh、aisbench_run.sh 三个可执行转发入口。
+# 容器内示例：cd /home/my_afd; bash afd_serve_F.sh（另开终端启动 A）。
 # 不 clone 或编译 AFD 推理栈；--inside-container 是脚本内部入口。
 #
 #
@@ -128,6 +130,59 @@ configure_user_home()
     SCRIPT_PATH="${USER_HOME}/create-container.sh"
 }
 
+# 在共享工作目录提供快捷入口；每次执行转发到仓库脚本，参数和环境保持原样。
+_install_workspace_launchers()
+{
+    local name='' impl='' launcher='' temporary='' backup=''
+    for name in afd_serve_A.sh afd_serve_F.sh aisbench_run.sh; do
+        impl="$USER_HOME/shell-utils/scripts/$name"
+        launcher="$USER_HOME/$name"
+        if [[ ! -f "$impl" ]]; then
+            echo "[ERROR] 缺少 $impl，请先更新 shell-utils 仓库。" >&2
+            return 1
+        fi
+        if [[ -d "$launcher" && ! -L "$launcher" ]]; then
+            echo "[ERROR] 快捷入口路径被目录占用：$launcher；未覆盖。" >&2
+            return 1
+        fi
+        temporary="$(mktemp "$USER_HOME/.${name}.tmp.XXXXXXXX")" || return 1
+        {
+            printf '#!/usr/bin/env bash\n# AFD_WORKSPACE_LAUNCHER=1\n'
+            printf '# 用途：转发到 shell-utils/scripts/%s，使用当前仓库版本。\n' "$name"
+            printf '# 使用示例（在容器内、所选工作目录执行）：\n'
+            if [[ "$name" == aisbench_run.sh ]]; then
+                printf '#   bash %s accuracy --port 18000\n#   bash %s perf --port 18000 --input-len 4096 --output-len 512\n' "$name" "$name"
+            else
+                printf '#   bash %s\n#   bash %s --enforce-eager\n' "$name" "$name"
+                printf '# AFD 先启动 F，再启动 A；参数和环境变量与仓库入口完全相同。\n'
+            fi
+            cat <<'EOF'
+set -euo pipefail
+entry_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+entry_name="${BASH_SOURCE[0]##*/}"
+impl="$entry_dir/shell-utils/scripts/$entry_name"
+if [[ ! -f "$impl" ]]; then
+    echo "[ERROR] 找不到仓库脚本：$impl；请检查 shell-utils 目录。" >&2
+    exit 1
+fi
+exec bash "$impl" "$@"
+EOF
+        } > "$temporary" || return 1
+        chmod 755 "$temporary" || return 1
+        if [[ -f "$launcher" && ! -L "$launcher" ]] && cmp -s "$temporary" "$launcher"; then
+            rm -f -- "$temporary"
+            continue
+        fi
+        if [[ -e "$launcher" || -L "$launcher" ]]; then
+            backup="$(mktemp "$launcher.bak.XXXXXXXX")" || return 1
+            cp -a -- "$launcher" "$backup" || return 1
+            echo "[INFO] 原有入口已备份：$backup"
+        fi
+        mv -T -- "$temporary" "$launcher" || return 1
+        echo "[INFO] 工作目录入口已就绪：$launcher"
+    done
+}
+
 # 打印 Git 配置里的代理 URL 时脱敏：口令不能出现在终端/日志里
 # （proxy.sh 自己的输出已经脱敏，这里以前是漏的）。
 _redact_cred()
@@ -156,6 +211,7 @@ if [[ "${1:-}" == "--inside-container" ]]; then
     # =========================================================================
 
     mkdir -p "$USER_HOME"
+    _install_workspace_launchers || exit 1
 
 
     # =========================================================================
@@ -671,6 +727,7 @@ _install_shell_utils()
 }
 
 _install_shell_utils || exit 1
+_install_workspace_launchers || exit 1
 
 _install_file()   # _install_file <src> <dst> <mode> <label>
 {

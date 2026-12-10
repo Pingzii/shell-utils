@@ -61,7 +61,35 @@ IMAGE='your-local-ascend-image:tag'
 AFD_HOME_NAME=my_afd bash scripts/create_container.sh "$IMAGE" my-afd host
 ```
 
-工具随后位于 `/home/my_afd/shell-utils/`，是真实 Git 工作区。脚本会进入容器；后续终端需要自行进入同一容器并切换到该工具根目录。
+工具随后位于 `/home/my_afd/shell-utils/`，是真实 Git 工作区。脚本会进入容器；后续终端需要自行进入同一容器，可在工作目录使用下面的快捷入口，也可切换到工具根目录运行仓库命令。
+
+所选工作目录还会自动生成三个可执行快捷入口：
+
+```text
+/home/my_afd/
+├── afd_serve_A.sh
+├── afd_serve_F.sh
+├── aisbench_run.sh
+├── create-container.sh
+├── proxy.sh
+└── shell-utils/
+```
+
+它们转发到 `shell-utils/scripts/` 中的同名脚本，保留参数、环境变量和当前工作目录；`git pull` 后直接使用更新版本，不必重新复制。已有同名文件内容不同时先备份，重复初始化相同入口不会产生额外备份。
+
+容器内可直接在所选目录使用（F/A 仍需分别在两个终端运行）：
+
+```bash
+cd /home/my_afd
+bash afd_serve_F.sh --enforce-eager
+# 另一个终端，同一目录
+bash afd_serve_A.sh --enforce-eager
+# 等 Attention API 就绪后运行
+bash aisbench_run.sh accuracy --port 18000
+bash aisbench_run.sh perf --port 18000 --input-len 4096 --output-len 512
+```
+
+也支持 `./afd_serve_F.sh`、`./afd_serve_A.sh`、`./aisbench_run.sh`；原来的仓库内调用方式继续可用。
 
 更新工具时，在该目录执行：
 

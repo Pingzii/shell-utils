@@ -22,6 +22,7 @@
 | `deployment` 的其余字段 | 设备/rank、connector、传输/调度/图模式、context/batch/cache 等；具体值由场景决定 |
 | `accuracy.backend/runner_script/runner_args` | 评测后端及可选 Bash runner；`runner_args` 由 Agent 从场景解析为真实参数 |
 | `accuracy.dataset/sample_count/threshold_percent` | 本次评分数据集、样本量与准确率门禁；可附 baseline 和容差 |
+| `accuracy.comparison_feature` | 声明本次评估的特性；非null时要求开关对照的基线证据并自动记录差值 |
 | `performance` | 后端/可选 runner、实际输入输出长度、请求数、并发、重复策略和流式模式 |
 
 脚本使用哪些环境变量同样由场景和脚本契约确定。Agent 在启动 shell 中显式设置本次值，参数用数组传递；不 eval JSON，不把配置当 shell 文本拼接，也不借用其他场景残留环境。
@@ -33,3 +34,5 @@
 通用 `afd_prof_run.sh` 要求 `--serve-script`：即使只预览也要选定脚本，缺失时直接报错，不回退到任何预设模型。
 
 现有精度 wrapper 的固定数据集能力见 [AISBench 后端契约](../.agents/skills/afd-accuracy/references/aisbench.md)。场景选择其他后端时，Agent 使用其真实接口；工具能力未实现的部分记录 Gap，不能仅改配置就宣称已支持。
+
+精度下限与特性对照分别配置。关闭特性的 run 可不填写 `comparison_feature`；开启特性的候选 run 填特性标识，并按[对照契约](../.agents/skills/afd-accuracy/references/feature-comparison.md)关联基线P5结果。两组均达到绝对下限后仍报告准确率差值；`max_drop_pp` 未约定时保留null，不自动增加下降幅度限制。

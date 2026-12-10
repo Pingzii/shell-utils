@@ -90,11 +90,11 @@ python3 scripts/agent_run.py --run "$RUN_DIR" report
 | P2 | checks.imports_loaded/required_ops_loaded/required_libraries_loaded；metrics.marker=AFD_OPS_OK |
 | P3 | checks.roles_alive/connector_ready |
 | P4 | checks.models_ok/chat_content_nonempty |
-| P5 | metrics.dataset/sample_count/accuracy_percent 与 config.accuracy 相符且达标 |
+| P5 | metrics.dataset/sample_count/accuracy_percent 与 config.accuracy 相符且达标；声明特性评估时提供 baseline_result、checks.single_feature_comparison |
 | P6 | metrics.profiling_enabled=false、failed_requests=0、total_token_throughput>0、streaming 为布尔值 |
 | P7 | checks.trace_available/analysis_completed，真实 trace 和分析证据 |
 
-准确率使用 0–100 percent，差值用 pp。baseline_percent 存在时还必须给 max_drop_pp。低分不能写 passed；先记录 failed，性能门禁保持关闭。没有阈值记录 blocked。正式性能非流式时 ttft_ms/tpot_ms/itl_ms 不得填成 token 到达延迟。
+准确率使用0–100 percent，差值用pp。`accuracy.comparison_feature` 非null时必须按[特性对照契约](../../afd-accuracy/references/feature-comparison.md)提供基线P5结果文件及单变量复核；账本读取分数，自动计算 `accuracy_delta_pp` 并写入报告。`baseline_percent` 可作为已知基线，`max_drop_pp` 仅在用户明确设置时增加回归门禁，未给容差就只报告差值。低于绝对下限不能写 passed；先记录 failed，性能门禁保持关闭。没有绝对阈值记录 blocked。正式性能非流式时 ttft_ms/tpot_ms/itl_ms 不得填成 token 到达延迟。
 上游未通过时禁止下游 record。已有下游通过不能回写上游结果；配置/版本/服务实质改变需新 run。修正同配置的失败后可以追加同阶段 attempt。状态锁冲突时先查 PID，不自动删除锁。
 `init/authorize/成功record` 返回 0；失败/blocked record、未完成 status/report 返回 2（report 文件仍产生）。这不是底层命令退出码的替代。
 

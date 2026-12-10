@@ -26,7 +26,7 @@ description: "Plan and carry out AFD deployment on Ascend using shell-utils, wit
 | P2 构建 | [afd-build](../afd-build/SKILL.md) | 实际版本、导入/算子/动态库检查通过 |
 | P3 服务 | [afd-serve](../afd-serve/SKILL.md) | F 先 A 后，双端和 connector 真正就绪 |
 | P4 API | 同上 | 模型名匹配，实际 chat 最终 content 非空 |
-| P5 精度 | [afd-accuracy](../afd-accuracy/SKILL.md) | 配置中的数据量、准确率阈值和基线容差全部通过 |
+| P5 精度 | [afd-accuracy](../afd-accuracy/SKILL.md) | 数据量与绝对下限通过；特性评估完成开关对照、记录差值，额外容差按用户约定执行 |
 | P6 性能 | [afd-performance](../afd-performance/SKILL.md) | profiler 关闭、配置一致、成功率和指标可追溯 |
 | P7 归因 | [afd-profiling](../afd-profiling/SKILL.md) | 用户要求/性能异常时另采 trace，区分观察与推断 |
 | P8 报告 | 本 skill | 通过项、失败项、未运行项、证据和后续动作 |

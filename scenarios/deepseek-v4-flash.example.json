@@ -28,7 +28,8 @@
   "accuracy": {
     "backend": "aisbench-gsm8k", "runner_script": "scripts/aisbench_run.sh",
     "runner_args": [],
-    "dataset": "gsm8k", "sample_count": 1319, "threshold_percent": null,
+    "dataset": "gsm8k", "sample_count": 1319, "threshold_percent": 90,
+    "comparison_feature": null,
     "baseline_percent": null, "max_drop_pp": null, "max_out_len": 2048
   },
   "performance": {

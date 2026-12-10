@@ -136,6 +136,52 @@ def finite_number(value, name):
     return value
 
 
+def with_accuracy_comparison(root, result, policy):
+    """Read the baseline evidence and derive percentage-point changes locally."""
+    result = dict(result, metrics=dict(result.get("metrics", {})))
+    metrics = result["metrics"]
+    baseline = policy.get("baseline_percent")
+    baseline_path = result.get("baseline_result")
+    if baseline_path is not None:
+        evidence_files(root, [baseline_path])
+        if baseline_path not in result["evidence"]:
+            raise ValueError("baseline_result must be included in evidence")
+        prior = load(root / baseline_path)
+        if (
+            not isinstance(prior, dict)
+            or prior.get("status") != "passed"
+            or prior.get("execution") != "hardware"
+        ):
+            raise ValueError("baseline needs a passed hardware accuracy result")
+        prior_metrics = prior.get("metrics", {})
+        if not isinstance(prior_metrics, dict):
+            raise ValueError("baseline needs accuracy metrics")
+        if any(
+            prior_metrics.get(k) != policy.get(k) for k in ("dataset", "sample_count")
+        ):
+            raise ValueError("baseline dataset/sample count does not match")
+        measured = finite_number(
+            prior_metrics.get("accuracy_percent"), "baseline accuracy"
+        )
+        if not 0 <= measured <= 100:
+            raise ValueError("baseline accuracy uses percent units in [0,100]")
+        if baseline is not None and baseline != measured:
+            raise ValueError("configured baseline does not match baseline evidence")
+        baseline = measured
+    # Caller-supplied deltas cannot replace calculations from score/evidence.
+    metrics.pop("baseline_accuracy_percent", None)
+    metrics.pop("accuracy_delta_pp", None)
+    metrics.pop("comparison_feature", None)
+    if baseline is not None and metrics.get("accuracy_percent") is not None:
+        baseline = finite_number(baseline, "baseline_percent")
+        score = finite_number(metrics.get("accuracy_percent"), "accuracy_percent")
+        metrics["baseline_accuracy_percent"] = baseline
+        metrics["accuracy_delta_pp"] = score - baseline
+        if policy.get("comparison_feature"):
+            metrics["comparison_feature"] = policy["comparison_feature"]
+    return result
+
+
 def validate_pass(phase, result, config):
     if result.get("execution") != "hardware":
         raise ValueError(
@@ -172,11 +218,37 @@ def validate_pass(phase, result, config):
             raise ValueError(
                 "accuracy is below the configured threshold; record P5 as failed"
             )
-        baseline = policy.get("baseline_percent")
+        feature = policy.get("comparison_feature")
+        baseline = metrics.get(
+            "baseline_accuracy_percent", policy.get("baseline_percent")
+        )
+        if feature is not None:
+            if not isinstance(feature, str) or not feature.strip():
+                raise ValueError(
+                    "comparison_feature must name the feature being tested"
+                )
+            if not result.get("baseline_result") or baseline is None:
+                raise ValueError(
+                    "feature accuracy comparison needs baseline_result evidence"
+                )
+            if checks.get("single_feature_comparison") is not True:
+                raise ValueError(
+                    "feature comparison needs a reviewed single-variable setup"
+                )
+        drop = policy.get("max_drop_pp")
         if baseline is not None:
             baseline = finite_number(baseline, "baseline_percent")
-            drop = finite_number(policy.get("max_drop_pp"), "max_drop_pp")
-            if not 0 <= baseline <= 100 or drop < 0 or baseline - score > drop:
+            if not 0 <= baseline <= 100:
+                raise ValueError("baseline accuracy uses percent units in [0,100]")
+            if feature is not None and baseline < threshold:
+                raise ValueError("baseline accuracy is below the configured threshold")
+        if drop is not None:
+            drop = finite_number(drop, "max_drop_pp")
+            if baseline is None or drop < 0:
+                raise ValueError(
+                    "max_drop_pp needs a baseline and nonnegative tolerance"
+                )
+            if baseline - score > drop:
                 raise ValueError("accuracy exceeds the configured baseline drop")
     if phase == "P6":
         if metrics.get("profiling_enabled") is not False:
@@ -261,6 +333,8 @@ def record(root, phase, result):
     if status not in ("passed", "failed", "blocked"):
         raise ValueError("status must be passed, failed or blocked")
     evidence_files(root, result.get("evidence"))
+    if phase == "P5":
+        result = with_accuracy_comparison(root, result, config.get("accuracy", {}))
     if status == "passed":
         validate_pass(phase, result, config)
     attempts = state["phases"][phase]["attempts"] + 1
@@ -297,6 +371,20 @@ def report(root):
         lines.append(
             f"| {phase} {name} | {item['status']} | {item.get('result', '')} |"
         )
+    accuracy = load(root / "metrics.json").get("P5", {})
+    if accuracy.get("accuracy_delta_pp") is not None:
+        lines += [
+            "",
+            "## Accuracy comparison",
+            "",
+            "| Measurement | Value |",
+            "| --- | ---: |",
+            f"| Baseline accuracy | {accuracy['baseline_accuracy_percent']:.2f}% |",
+            f"| Candidate accuracy | {accuracy['accuracy_percent']:.2f}% |",
+            f"| Candidate - baseline | {accuracy['accuracy_delta_pp']:+.2f} pp |",
+            "",
+            "The difference is measured for this comparison; it is not an accuracy-loss bound.",
+        ]
     lines += [
         "",
         "## Metrics",

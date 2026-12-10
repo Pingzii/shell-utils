@@ -115,6 +115,101 @@ class AgentRunTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     ledger.validate_pass("P5", result, config)
 
+    def comparison_run(self, score=90, baseline=95, drop=None, policy_baseline=None):
+        self.config["accuracy"].update(
+            baseline_percent=policy_baseline,
+            max_drop_pp=drop,
+            comparison_feature="deployment.quant_mode",
+        )
+        self.root = self.root.parent / "comparison"
+        ledger.initialize(self.root, self.config)
+        (self.root / "evidence/fixture.txt").write_text("SIMULATED", encoding="utf-8")
+        self.advance(4)
+        prior = self.result("P5")
+        prior["metrics"]["accuracy_percent"] = baseline
+        ledger.write_json(self.root / "evidence/baseline.json", prior)
+        result = self.result("P5")
+        result["metrics"]["accuracy_percent"] = score
+        result["checks"]["single_feature_comparison"] = True
+        result["baseline_result"] = "evidence/baseline.json"
+        result["evidence"].append("evidence/baseline.json")
+        return result, prior
+
+    def test_baseline_without_drop_limit_reports_pp_without_inventing_a_loss_gate(self):
+        result, _ = self.comparison_run(score=90, baseline=95)
+        result["metrics"].update(baseline_accuracy_percent=1, accuracy_delta_pp=999)
+        self.assertTrue(ledger.record(self.root, "P5", result))
+        actual = ledger.load(self.root / "metrics.json")["P5"]
+        self.assertEqual(actual["baseline_accuracy_percent"], 95)
+        self.assertEqual(actual["accuracy_delta_pp"], -5)
+        self.assertEqual(actual["comparison_feature"], "deployment.quant_mode")
+        ledger.record(self.root, "P6", self.result("P6"))
+        self.assertTrue(ledger.report(self.root))
+        self.assertIn("-5.00 pp", (self.root / "report.md").read_text(encoding="utf-8"))
+
+    def test_user_accuracy_floor_and_percent_range_remain_enforced(self):
+        config = deepcopy(self.config)
+        config["accuracy"].update(baseline_percent=None, max_drop_pp=None)
+        for score in (90, 100):
+            result = self.result("P5")
+            result["metrics"]["accuracy_percent"] = score
+            ledger.validate_pass("P5", result, config)
+        for score in (89.99, 100.01):
+            result["metrics"]["accuracy_percent"] = score
+            with self.subTest(score=score), self.assertRaises(ValueError):
+                ledger.validate_pass("P5", result, config)
+
+    def test_feature_comparison_requires_baseline_evidence_and_setup_review(self):
+        result, _ = self.comparison_run()
+        for mutation in ("missing_baseline", "missing_check", "unlisted_evidence"):
+            changed = deepcopy(result)
+            if mutation == "missing_baseline":
+                del changed["baseline_result"]
+            elif mutation == "missing_check":
+                del changed["checks"]["single_feature_comparison"]
+            else:
+                changed["evidence"].remove(changed["baseline_result"])
+            with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                ledger.record(self.root, "P5", changed)
+        self.assertEqual(list((self.root / "results").glob("P5-*.json")), [])
+
+    def test_baseline_must_be_qualified_and_use_the_same_accuracy_workload(self):
+        result, prior = self.comparison_run()
+        for where, key, value in (
+            ("result", "execution", "simulation"),
+            ("result", "status", "failed"),
+            ("metrics", "dataset", "other-dataset"),
+            ("metrics", "sample_count", 10),
+            ("metrics", "accuracy_percent", 89),
+            ("metrics", "accuracy_percent", 101),
+        ):
+            changed = deepcopy(prior)
+            target = changed if where == "result" else changed["metrics"]
+            target[key] = value
+            ledger.write_json(self.root / "evidence/baseline.json", changed)
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                ledger.record(self.root, "P5", result)
+
+    def test_an_explicit_loss_limit_still_blocks_and_failed_result_keeps_delta(self):
+        result, _ = self.comparison_run(score=90, baseline=95, drop=1)
+        with self.assertRaisesRegex(ValueError, "baseline drop"):
+            ledger.record(self.root, "P5", result)
+        result["status"] = "failed"
+        self.assertFalse(ledger.record(self.root, "P5", result))
+        self.assertEqual(
+            ledger.load(self.root / "metrics.json")["P5"]["accuracy_delta_pp"], -5
+        )
+
+    def test_configured_baseline_must_match_the_actual_evidence(self):
+        result, _ = self.comparison_run(policy_baseline=94, baseline=95)
+        with self.assertRaisesRegex(ValueError, "does not match baseline evidence"):
+            ledger.record(self.root, "P5", result)
+
+    def test_blocked_accuracy_can_preserve_diagnostics_without_a_score(self):
+        self.advance(4)
+        result = self.result("P5", status="blocked", metrics={})
+        self.assertFalse(ledger.record(self.root, "P5", result))
+
     def test_changed_config_cannot_reuse_gates(self):
         config = dict(self.config, deployment={"quant_mode": 4})
         ledger.write_json(self.root / "config.json", config)

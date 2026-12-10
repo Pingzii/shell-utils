@@ -24,6 +24,7 @@
   "accuracy": {
     "backend": null, "runner_script": null, "runner_args": [],
     "dataset": null, "sample_count": null, "threshold_percent": null,
+    "comparison_feature": null,
     "baseline_percent": null, "max_drop_pp": null, "max_out_len": null
   },
   "performance": {

@@ -12,6 +12,9 @@
 # 重复构建仅在确认当前容器已安装成功后省略 --force，沿用 HEAD/SOC stamp。
 # 输出：AFD 根目录下 logs/afd_build_all.log、logs/afd_preflight.json、.build_stamps/。
 # 会改变当前 Python 环境；不负责建容器或加载代理。更多说明见 README.md。
+# Triton 3.6.0.post2 自动续传预取并校验后本地安装；缓存默认 AFD 根目录的 .cache/wheels/。
+# 可用 AFD_WHEEL_CACHE 指定持久缓存；中断后原命令重跑即可，无须 --force。
+# 需要与本脚本同目录的 fetch_whl.sh；其他镜像可覆盖 TRITON_ASCEND_WHEEL_URL/SIZE。
 #
 #
 # =============================================================================
@@ -1175,6 +1178,68 @@ write_stamp()
 }
 
 
+# 固定 Ascend commit 依赖的 Triton 大包必须先完整落盘，不能交给 pip 裸拉。
+_ensure_triton_ascend()
+{
+    local version='3.6.0.post2'
+    local name='triton_ascend-3.6.0.post2-cp311-cp311-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl'
+    local cache="${AFD_WHEEL_CACHE:-$ROOT/.cache/wheels}"
+    local url="${TRITON_ASCEND_WHEEL_URL:-https://mirrors.huaweicloud.com/ascend/repos/pypi/triton-ascend/$name}"
+    local size="${TRITON_ASCEND_WHEEL_SIZE:-322883964}"
+    if python3 - "$version" <<'PY'
+from importlib.metadata import PackageNotFoundError, version
+import sys
+try:
+    installed = version("triton-ascend")
+except PackageNotFoundError:
+    sys.exit(1)
+sys.exit(0 if installed == sys.argv[1] else 1)
+PY
+    then
+        echo "[triton-ascend] 已安装 $version，跳过下载和安装。"
+        return 0
+    fi
+    # 默认 wheel 对应当前固定的 Python3.11/aarch64 镜像，避免下载后才发现 ABI 不匹配。
+    if [[ -z "${TRITON_ASCEND_WHEEL_URL:-}" ]]; then
+        if ! python3 - <<'PY'
+import platform
+import sys
+sys.exit(0 if sys.implementation.name == "cpython"
+         and sys.version_info[:2] == (3, 11) and platform.system() == "Linux"
+         and platform.machine().lower() in ("aarch64", "arm64") else 1)
+PY
+        then
+            echo '[ERROR] 默认 Triton wheel 只适用于 Linux CPython3.11/aarch64；其他环境请设置匹配的 TRITON_ASCEND_WHEEL_URL 和 TRITON_ASCEND_WHEEL_SIZE。' >&2
+            return 1
+        fi
+    else
+        # 自定义源仍保留其完整 wheel 名称，以便 pip 检查真实的 Python/ABI/平台标签。
+        name="${url%%\#*}"
+        name="${name%%\?*}"
+        name="${name##*/}"
+        if [[ "$name" != triton_ascend-3.6.0.post2-*.whl ]]; then
+            echo '[ERROR] 自定义 URL 必须指向 triton_ascend-3.6.0.post2 的完整 wheel 文件。' >&2
+            return 1
+        fi
+    fi
+    if [[ ! -f "$BUILD_SCRIPT_DIR/fetch_whl.sh" ]]; then
+        echo '[ERROR] 缺少 fetch_whl.sh，请同步完整 shell-utils/scripts 目录后重试。' >&2
+        return 1
+    fi
+    mkdir -p "$cache" || return 1
+    bash "$BUILD_SCRIPT_DIR/fetch_whl.sh" "$url" "$cache/$name" "$size" \
+        "${TRITON_ASCEND_WHEEL_SHA256:-}" || return 1
+    python3 -m pip install --no-index --no-deps "$cache/$name" || return 1
+    python3 - "$version" <<'PY'
+from importlib.metadata import version
+import sys
+installed = version("triton-ascend")
+if installed != sys.argv[1]:
+    raise SystemExit("[ERROR] Triton 安装版本不匹配：" + installed)
+print("[triton-ascend] 本地 wheel 安装完成：" + installed)
+PY
+}
+
 # =============================================================================
 # 14. Build dependencies
 # =============================================================================
@@ -1331,6 +1396,9 @@ PY
 # 某些基础镜像设置的 LD_PRELOAD
 # 可能影响源码编译。
 unset LD_PRELOAD || true
+
+# 先预装精确版本，再进入 editable 依赖解析；下载失败则停止，不写成功 stamp。
+_ensure_triton_ascend
 
 
 # -----------------------------------------------------------------------------

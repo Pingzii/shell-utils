@@ -8,7 +8,7 @@
 
 ```text
 README.md   工具索引、常用流程、agent 调用说明
-scripts/    17 个工具脚本，每个文件开头有用途、前提和示例
+scripts/    18 个工具脚本，每个文件开头有用途、前提和示例
 docs/       专题指南与历史实验/交接说明
 datasets/   GSM8K 压缩包、校验清单和许可，精度测试需要保留
 tests/      不依赖真实 NPU 的回归测试
@@ -38,6 +38,7 @@ tests/      不依赖真实 NPU 的回归测试
 
 | 脚本 | 主要用途 | 运行位置 / 方式 | 输出或影响 |
 | --- | --- | --- | --- |
+| [fetch_whl.sh](scripts/fetch_whl.sh) | 断点续传预取大 wheel，验证大小、ZIP CRC 和包信息 | 可访问下载源的环境 / `bash` | 持久 `.part` 缓存，校验通过才生成完整 wheel；不安装包 |
 | [afd_build_and_compile.sh](scripts/afd_build_and_compile.sh) | 构建 AFD 推理栈：vLLM、vLLM-Ascend、afd-plugin | Ascend 容器 / `bash` | 源码、Python 包、AFD 算子、日志与 build stamp |
 | [afd_preflight.sh](scripts/afd_preflight.sh) | 检查 SSL、动态库和实际 HTTPS 下载通路 | 容器；或宿主机加 `-c` / `bash` | 终端检查项，可选 JSON 报告；单独执行不修复 |
 | [afd_ssl_fix.sh](scripts/afd_ssl_fix.sh) | OpenSSL 冲突的检查、方案预览、隔离修复与撤销 | 容器；或宿主机加 `-c` / `bash` | `apply` 生成独立包装器和 `env.sh`，不覆盖系统库 |
@@ -119,6 +120,8 @@ bash scripts/afd_build_and_compile.sh --preflight-only
 bash scripts/afd_build_and_compile.sh --force
 ```
 
+vLLM-Ascend 安装前会自动预取 `triton-ascend==3.6.0.post2`，使用持久缓存续传、校验后从本地安装。遇到下载中断，直接重跑原命令，不必 `--force`；详见 [wheel 下载与恢复](docs/wheel_download.md)。
+
 `--no-net` 只代表不做网络探测；完整构建仍可能需要网络。普通重复构建可不加 `--force`，但仅适用于确认已在当前容器完整安装过的环境。构建脚本不替你 source 代理；需要时先运行 `source scripts/proxy.sh`。
 
 ### 3. 两个终端依次启动 F 和 A
@@ -190,7 +193,7 @@ bash scripts/aisbench_run.sh perf --port 18000 \
 | 构建记录 | AFD 根目录的 `logs/afd_build_all.log`、`logs/afd_preflight.json` 和 `.build_stamps/` |
 | 评测记录 | `AISBENCH_WORK_DIR` 或脚本打印的结果目录；其中保存 `service_info.json` |
 
-支持 `--help` 的 Shell 入口：`afd_preflight.sh`、`afd_ssl_fix.sh`、`afd_serve_A.sh`、`afd_serve_F.sh`、`aisbench_run.sh`、`deploy_green_zone_agent.sh`、`install_gsm8k.sh`、`resolve_proxy_ip.sh`、`vllm_build_latest.sh`。Python 辅助工具 `discover_vllm_model.py` 也支持 `--help`。其他脚本的用法以文件头部为准。
+支持 `--help` 的 Shell 入口：`afd_preflight.sh`、`afd_ssl_fix.sh`、`afd_serve_A.sh`、`afd_serve_F.sh`、`aisbench_run.sh`、`deploy_green_zone_agent.sh`、`install_gsm8k.sh`、`resolve_proxy_ip.sh`、`vllm_build_latest.sh`、`fetch_whl.sh`。Python 辅助工具 `discover_vllm_model.py` 也支持 `--help`。其他脚本的用法以文件头部为准。
 
 ## 回归测试
 
@@ -209,6 +212,7 @@ Windows 需安装 Git Bash，并将 `BASH_FOR_TEST` 指向其可执行文件，�
 | --- | --- |
 | [test_gsm8k_benchmark.py](tests/test_gsm8k_benchmark.py) | 模型发现、精度/性能配置、参数兼容 |
 | [test_gsm8k_deploy.py](tests/test_gsm8k_deploy.py) | 数据包校验、部署与安装路径 |
+| [test_fetch_wheel.py](tests/test_fetch_wheel.py) | wheel 截断/超时续传、缓存校验与构建安装顺序 |
 | [test_preflight.py](tests/test_preflight.py) | SSL 扫描和构建前检查 |
 | [test_proxy.py](tests/test_proxy.py) | 代理解析、探测和容器初始化 |
 | [test_shell_utils_deploy.py](tests/test_shell_utils_deploy.py) | 真实 Git 部署、旧目录备份迁移、凭据保留、pull 与失败恢复 |
@@ -220,6 +224,7 @@ Windows 需安装 Git Bash，并将 `BASH_FOR_TEST` 指向其可执行文件，�
 - [专题文档目录](docs/README.md)
 - [代理自动解析与配置](docs/proxy.md)
 - [SSL 扫描与隔离修复](docs/afd_preflight.md)
+- [Triton wheel 下载中断与续传](docs/wheel_download.md)
 - [AISBench、GSM8K 与服务发现](docs/gsm8k.md)
 - [上游最新栈构建](docs/vllm_build_latest.md)
 - [AFD 性能运行手册](docs/afd_deepseek_v4_perf_green_runbook.md)

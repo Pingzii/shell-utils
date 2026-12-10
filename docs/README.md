@@ -8,6 +8,7 @@
 | --- | --- |
 | 代理地址发现、配置与排障 | [代理说明](proxy.md) |
 | 构建前 SSL 检查和隔离修复 | [SSL preflight](afd_preflight.md) |
+| Triton 大 wheel 下载失败、续传和本地安装 | [wheel 下载恢复](wheel_download.md) |
 | 精度/性能评测、GSM8K 部署、真实模型发现 | [AISBench 与 GSM8K](gsm8k.md) |
 | 追踪上游 main 的独立构建 | [最新栈构建](vllm_build_latest.md) |
 | AFD 性能实验 | [运行手册](afd_deepseek_v4_perf_green_runbook.md) |

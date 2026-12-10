@@ -26,6 +26,7 @@
 | P7 | `scripts/prof_env_attn.sh` / `prof_env_ffn.sh`（source） | 导出角色schedule和trace目录 | 共用prof_env.sh，不创建目录；须在启动shell里source | afd-profiling |
 | P7 | `scripts/afd_prof_run.sh attn/ffn RUN [--print] [--serve-script FILE]` | 单角色采集启动，保留现有服务配置 | --print无写入；实跑占用设备，拒绝复用已有角色输出目录；不替用户停服 | afd-profiling |
 | P7 | `scripts/parse_profiles.py ROOT --layout run --expected-traces-per-side N` | 延迟加载torch_npu，检查/补充analyse产物和数量 | --check-only不导入NPU；缺文件/空产物/数量失配非零；只验证文件和计数，不证明rank覆盖/根因 | afd-profiling |
+| P7 | `scripts/summarize_profile.py CSV --window START END --baseline CSV --baseline-window START END --output DIR` | 逐rank算子分布、shape/dtype/core分组、多流区间并集、来源行号/hash及两组对照 | 标准库离线；两组可选，输出新目录；不自动分step/校时/判断根因，coverage不是设备利用率 | afd-profiling |
 | P7原生 | vLLM启动的 `--profiler-config` + `/start_profile`、`/stop_profile` | HTTP窗口控制 | 不是AFD step schedule；不能假设覆盖外部FFN；见profiling指南 | afd-profiling |
 | P0–P8 | 新增 `scripts/agent_run.py` | 阶段依赖、精度/性能门禁、attempt记录、报告 | 只记账，不执行远程任务、不验证证据真实性、不替代授权 | 全部 |
 
@@ -37,6 +38,6 @@
 4. **API最终回答与输出预算**：当前smoke只提供基础连通性；P4需核对响应或用已安装客户端补请求。
 5. **AISBench版本适配/解析**：结果按版本提取；流式TTFT/ITL、子集/few-shot无wrapper参数。旧手册流式CLI不同于当前入口。
 6. **模型场景注册**：A/F脚本偏DSV4；V4.1的Engram/Hash/DBO需要专用配置，不能默认泛化。
-7. **Profiler多版本与归因**：已有AFD环境/启动封装及离线解析，原生vLLM按官方参数/API控制；rank唯一性、采集窗口有效性、跨设备时钟与自动根因分析仍须核实，不能从文件数量推断。
+7. **Profiler多版本与归因**：已有AFD环境/启动封装、离线解析和kernel汇总对照，原生vLLM按官方参数/API控制；rank唯一性、采集窗口有效性、跨设备时钟与自动根因分析仍须核实，不能从文件数量或汇总排名推断。
 
 Gap处理：使用已验证替代路径并记录来源，或停止相关阶段并提出改进。不得为全绿伪造记录。

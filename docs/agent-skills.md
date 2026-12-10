@@ -66,7 +66,7 @@ Agent执行闭环：
 3. 遇到build/preflight内部关闭TLS时提出具体例外授权或安全改进；无授权就blocked并报告。
 4. F先启动、A随后加入，最终确认双端与connector；API模型名和最终回答通过后才跑GSM8K。
 5. 提取真实评分并应用用户标准；失败保留样本并停止P6。通过后串行扫并发，保存profiler-off原始轮次。
-6. 性能异常时按[Profiling指南](profiling.md)选择AFD schedule或原生vLLM HTTP控制，单独采集/解析；按版本核实窗口与rank证据，不污染P6或冒称归因完成。
+6. 性能异常时按[Profiling指南](profiling.md)选择AFD schedule或原生vLLM HTTP控制，单独采集/解析；用`summarize_profile.py`对逐rank kernel表选窗、汇总和对照，再按[分析判据](../.agents/skills/afd-profiling/references/analysis.md)关联原始证据与候选解释，不污染P6。
 7. P8报告记录通过/失败/未请求、版本、干预、产物和剩余问题。
 
 配置模板见 [agent-skills.example.json](agent-skills.example.json)，账本命令和JSON格式见[运行契约](../.agents/skills/afd-e2e/references/run-contract.md)。

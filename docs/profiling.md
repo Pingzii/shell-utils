@@ -14,6 +14,7 @@
 | `scripts/prof_env.sh` | 两侧共享实现，不直接执行 |
 | `scripts/afd_prof_run.sh` | 启动一个角色，`--print` 只显示配置，不建目录、不启动进程 |
 | `scripts/parse_profiles.py` | 查找、解析、核对产物/数量，延迟导入 torch_npu |
+| `scripts/summarize_profile.py` | 离线汇总逐 rank kernel CSV，按窗口/shape 比较，保留来源行号和 hash |
 
 两个终端均先进入完整 shell-utils 仓库根目录，使用**相同的 RUN_NAME 和绝对 AFD_PROF_ROOT**。先启动 FFN，确认没有立即失败后再启动 Attention；不要等 F 建组完成才启 A。
 
@@ -103,3 +104,37 @@ python3 scripts/parse_profiles.py /absolute/path/to/vllm_profile --layout traces
 数量检查**不证明 rank 唯一性**：仍须核对目录内 profiler 元信息、PID/设备/rank 和进程映射。文件检查不验证 timeline 的语义或采样窗口；不能仅有4个目录就宣布4个不同rank采集完整，也不能将“解析完成”当作根因已确定。
 
 P7 保留原始trace、CSV、summary、采集配置、窗口、设备映射及分析结论。Profiler-on 数据始终独立于正式性能基线。
+
+## 离线汇总与两组对照
+
+`summarize_profile.py` 不需要 torch/torch_npu，不导入模型，也不启动服务。输入是**一个 rank/device 的 `kernel_details.csv`**；先按 trace 确认目标 prefill/decode/step，再传该表时间轴上的微秒范围：
+
+```bash
+python3 scripts/summarize_profile.py "$KERNEL_CSV" \
+  --window "$START_US" "$END_US" --output "$RUN_DIR/evidence/attn-rank0"
+
+python3 scripts/summarize_profile.py "$CANDIDATE_CSV" \
+  --window "$CANDIDATE_START_US" "$CANDIDATE_END_US" \
+  --baseline "$BASELINE_CSV" --baseline-window "$BASELINE_START_US" "$BASELINE_END_US" \
+  --output "$RUN_DIR/evidence/attn-rank0-comparison"
+```
+
+`--output` 必须是新目录，生成 `summary.json` 与 `analysis.md`；输入原文件不变。对 A/F 各 rank 分别执行，不能将未对齐的多个设备 CSV 拼成一个表。
+未指定窗口时覆盖第一条 kernel 开始到最后一条结束，适合先盘点；**不自动代表纯 decode 或一个完整 forward**。窗口化对照要求两组分别指定窗口，因为绝对时间戳不同。两组均不选窗也可比较全表，但必须核实负载组成。
+
+支持 UTF-8（含 BOM）CSV，必需列为 `Name`/`Kernel Name`、`Start Time(us)`、`Duration(us)`、`Stream ID`，支持空格/大小写变体和 `start_us/duration_us/stream_id`。可选 `Type`、`Accelerator Core`/`Core Type`/`Task Type`、`Input Shapes`、`Input Data Types`、`Device ID`。不猜其他时间单位；聚合算子表、空表、无效数字和多设备混合表明确报错。
+
+| 输出 | 口径 |
+| --- | --- |
+| `operators` | name/type/core/input shape/input dtype 分组；跨流同组可合并，MIX_AIC/AI_CORE 与不同 shape/dtype 保持独立 |
+| count/mean/p50/p90/min/max/total | 完整落在窗口内的 kernel 实例；p90 采用相邻次序值线性插值，不是 step/层耗时 |
+| `source` / `source_line_ranges` | 原 CSV 绝对路径、SHA-256、字节数、列映射；行号为1起算的物理文本行范围，支持带换行的引用字段 |
+| `covered_kernel_union_us` | 各流记录区间的并集；跨边界 kernel 按窗口裁剪，仅参与 coverage、不进入完整实例分布 |
+| `uncovered_us` / 最大未覆盖区间 | 选窗中没有记录 kernel 覆盖的时间；不是已证明的硬件 idle 或 CPU 下发气泡 |
+| `summed_duration_share_percent` | 某组占完整 kernel 时长**之和**的比例；可能有多流重叠，不是墙钟占比 |
+| `comparison` | candidate / baseline − 1；p50 正值表示单实例更慢；count 也保留，缺失组及零基准的相对变化为 null，不补零 |
+
+Markdown 给出统计和待补分析项；完整组键、行号及对照在 JSON。它不自动匹配 step/层，不从算子名判断瓶颈，也不校准设备时钟。按[分析步骤与 AFD 判据](../.agents/skills/afd-profiling/references/analysis.md)核对时序、源代码和请求，再补完 Observed / Hypothesis / Unknown / Next measurement。
+工具会读入整份 kernel CSV，`--window` 不减少读取内存。优先采集短窗口；超大采集应在合适内存的主机处理。它不读入巨大的 timeline JSON。
+
+本次方法参考 awesome-mindie-skills 中实际链接的采集与分析 skill，固定版本及采用范围见[借鉴来源](../.agents/skills/afd-profiling/references/analysis.md#借鉴来源)。

@@ -40,3 +40,12 @@
 - 全部21个Shell脚本和相关文档Bash示例通过语法检查；七个skill的格式/引用/登记脚本参数检查通过。
 - 上表的129项全仓记录是Profiling增量前的结果；增量本轮运行的是上述定向测试，不将其冒充新一轮全仓通过。
 - 未执行真实vLLM/AFD服务、start/stop HTTP请求或NPU analyse；解析测试使用临时目录和替代analyse函数。
+
+## Profiling 分析能力增量验证
+
+读取 awesome-mindie-skills 目录实际链接的固定版本采集/分析说明后，补入逐rank分析参考与本仓独立实现的 `summarize_profile.py`。
+
+- `test_profile_summary.py`：8项通过，覆盖跨流并集与间隙、窗口边界、shape/dtype/core隔离、BOM/空行/多行CSV的证据位置、缺失组和不同count对照、错误字段/单位/数值/设备、离线CLI和输出不覆盖。
+- 原采集/解析12项及账本11项重新执行全部通过；本轮定向合计31项通过。
+- 七个skill的quick_validate、引用/脚本参数检查、Python Ruff check/format及文档Bash示例语法检查通过。
+- 未重跑全仓测试；原基线失败记录仍见上文。本轮没有调用NPU、启动服务、发送profiler控制请求或跑真实trace，不能将临时CSV的行为检查说成设备性能验证。

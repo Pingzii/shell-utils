@@ -26,6 +26,6 @@ tests/
 ```
 
 构建工具依赖同目录的辅助脚本；精度评测需要 `datasets/` 内置资源。
-`create_container.sh` 会把脚本、专题文档、数据和根 README 部署到所选共享目录的 `shell-utils/`；已有文件保留，不自动升级。
+`create_container.sh` 会在所选共享目录部署包含 `.git` 的真实 `shell-utils/` 仓库，可用 `git pull --ff-only` 更新。已有 Git 工作区保持不动；旧的无 `.git` 副本先整体备份，再迁移代理凭据/缓存，旧脚本修改留在备份中供合并。
 
 历史文档中的具体模型版本、机器路径和实验参数仅用于对应场景，不应当作所有脚本的默认值。AFD 启动顺序为 F 后 A，评测请求连接 Attention API。

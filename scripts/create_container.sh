@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # 用途：在宿主机创建/启动 Ascend Docker 容器，部署工具并初始化容器 shell。
 # 执行位置：Linux Ascend 宿主机，当前目录为完整 shell-utils 仓库根目录。
-# 前提：Docker 可用、本地镜像已加载、脚本列出的 NPU 设备及挂载路径存在。
+# 前提：Git 和 Docker 可用、本地镜像已加载、脚本列出的 NPU 设备及挂载路径存在。
 # 使用示例（先将 IMAGE 替换为实际本地镜像名）：
 #   IMAGE='your-local-ascend-image:tag'
 #   AFD_HOME_NAME=my_afd bash scripts/create_container.sh "$IMAGE" my-afd host
 #   AFD_HOME_NAME=my_afd bash scripts/create_container.sh "$IMAGE" my-afd port 2222:22 18000:18000
 # AFD_HOME_NAME 选择 /home 下的目录；未设置时交互输入，回车使用 s00988495。
-# 工具复制到 /home/<目录名>/shell-utils/；已有文件保留，不自动升级。
+# 工具克隆到 /home/<目录名>/shell-utils/，支持 git pull；已有 Git 仓库不自动更新。
+# 旧无 .git 目录会先整体备份；代理凭据/缓存迁移，脚本本地修改留在备份中供合并。
+# AFD_SHELL_UTILS_REPO 可覆盖 origin URL；默认使用 Pingzii/shell-utils 的 main。
 # 代理默认需要可用；AFD_ALLOW_NO_PROXY=1 允许代理配置失败后继续（仍会尝试加载代理）。
 # 结果：创建/启动容器，写工作目录和 /root/.bashrc，最后进入容器交互 shell。
 # 不 clone 或编译 AFD 推理栈；--inside-container 是脚本内部入口。
@@ -48,7 +50,8 @@
 #        /home/<目录名>/shell-utils/scripts/proxy.sh            实现（解析/凭据/pip/git/TLS）
 #        /home/<目录名>/shell-utils/scripts/resolve_proxy_ip.sh 地址解析器
 #        /home/<目录名>/proxy.sh                        10 行转发壳（本脚本生成）
-#      已有实现不会被覆盖；旧的"写死 IP"版 proxy.sh 会先备份再换成壳。
+#      已有 Git 工作区中的实现保持不动；旧文件副本先整体备份迁移。
+#      旧的"写死 IP"版 /home/<目录名>/proxy.sh 会先备份再换成壳。
 #   3. source proxy.sh
 #   4. 创建 / 启动 Docker 容器
 #   5. docker run / docker exec 透传调用者显式设置的 PROXY_*（含 PROXY_PASSWORD）
@@ -575,10 +578,30 @@ fi
 # =============================================================================
 
 
-# 将完整工具目录部署到共享工作目录；保留已有文件，重复执行不会覆盖本地修改。
+# 部署真实 Git 仓库；旧文件副本整体备份迁移，已有 Git 工作区保持不动。
 _install_shell_utils()
 {
     local root='' candidate target="${USER_HOME}/shell-utils"
+    local repo="${AFD_SHELL_UTILS_REPO:-https://github.com/Pingzii/shell-utils.git}"
+    local top='' clone_from='' staging='' backup_dir='' backup='' name=''
+
+    command -v git >/dev/null 2>&1 || {
+        echo '[ERROR] 部署 shell-utils 需要 git，请先安装。' >&2
+        return 1
+    }
+
+    # 已有真实仓库保持原状，不自动 pull 或覆盖工作区。
+    if [[ -e "$target/.git" || -L "$target/.git" ]]; then
+        top="$(git -C "$target" rev-parse --show-toplevel 2>/dev/null)" || top=''
+        if [[ -z "$top" || "$(cd "$top" 2>/dev/null && pwd -P)" != "$(cd "$target" && pwd -P)" ]]; then
+            echo "[ERROR] $target/.git 无效，请检查后重试；未覆盖目录。" >&2
+            return 1
+        fi
+        RESOLVE_DIR="$target/scripts"
+        echo "[INFO] shell-utils Git 仓库已就绪：$target（本地修改保留，不自动更新）"
+        return 0
+    fi
+
     for candidate in "$RESOLVE_DIR" "$RESOLVE_DIR/.." "$RESOLVE_DIR/shell-utils"; do
         if [[ -f "$candidate/scripts/create_container.sh" &&
               -f "$candidate/scripts/proxy.sh" &&
@@ -587,25 +610,64 @@ _install_shell_utils()
             break
         fi
     done
-    if [[ -z "$root" ]]; then
-        echo '[ERROR] 找不到完整 shell-utils/scripts，请从完整仓库运行 create_container.sh。' >&2
-        return 1
-    fi
-    mkdir -p "$target" || return 1
-    if [[ "$(cd "$target" && pwd -P)" != "$root" ]]; then
-        local entry
-        for entry in scripts docs datasets; do
-            [[ -d "$root/$entry" ]] || continue
-            cp -a -n -- "$root/$entry" "$target/" || return 1
-        done
-        # 文档随工具部署，容器内也能从根目录阅读脚本索引。
-        if [[ -f "$root/README.md" ]]; then
-            cp -a -n -- "$root/README.md" "$target/" || return 1
+
+    # 本地已有 main 时离线克隆，避免为首次配置代理提前引入网络依赖。
+    clone_from="$repo"
+    if [[ -n "$root" ]]; then
+        top="$(git -C "$root" rev-parse --show-toplevel 2>/dev/null)" || top=''
+        if [[ -n "$top" && "$(cd "$top" 2>/dev/null && pwd -P)" == "$root" ]] &&
+            git -C "$root" show-ref --verify --quiet refs/heads/main; then
+            clone_from="$root"
+        elif [[ "${AFD_ALLOW_NO_PROXY:-0}" != 1 ]]; then
+            echo '[INFO] 本地只有文件副本，先加载其代理配置，再从远程克隆 Git 仓库。'
+            # shellcheck disable=SC1090
+            source "$root/scripts/proxy.sh" ||
+                echo '[WARN] 代理加载失败；仍尝试使用已有 Git 配置访问仓库。' >&2
         fi
     fi
-    # 后续解析器与代理实现均使用所选目录中的工具。
+
+    mkdir -p "$USER_HOME" || return 1
+    staging="$(mktemp -d "${USER_HOME}/.shell-utils-clone.XXXXXXXX")" || return 1
+    if ! git clone --no-hardlinks --branch main -- "$clone_from" "$staging"; then
+        echo "[ERROR] 克隆失败，原目录未替换。请检查网络/代理或 AFD_SHELL_UTILS_REPO；临时目录：$staging" >&2
+        return 1
+    fi
+    git -C "$staging" remote set-url origin "$repo" || return 1
+
+    # Git 不跟踪凭据/缓存；优先保留目标目录的当前布局，再兼容旧布局及本地源目录。
+    for name in .proxy_auth .proxy_ip; do
+        for candidate in "$target/scripts/$name" "$target/$name" \
+                         "${root:-$target}/scripts/$name" "${root:-$target}/$name"; do
+            [[ -f "$candidate" ]] || continue
+            cp -p -- "$candidate" "$staging/scripts/$name" || return 1
+            if [[ "$name" == .proxy_auth ]]; then
+                chmod 600 "$staging/scripts/$name" || return 1
+            fi
+            break
+        done
+    done
+
+    # 克隆与凭据准备全部成功后才切换目录；旧文件和本地修改完整保留在备份里。
+    if [[ -e "$target" || -L "$target" ]]; then
+        backup_dir="$(mktemp -d "${USER_HOME}/shell-utils.backup.XXXXXXXX")" || return 1
+        backup="$backup_dir/shell-utils"
+        mv -T -- "$target" "$backup" || return 1
+    fi
+    if ! mv -T -- "$staging" "$target"; then
+        if [[ -n "$backup" ]]; then
+            mv -T -- "$backup" "$target" ||
+                echo "[ERROR] 自动恢复失败，请从 $backup 恢复原目录。" >&2
+        fi
+        echo "[ERROR] 部署失败，克隆目录保留在：$staging" >&2
+        return 1
+    fi
+
     RESOLVE_DIR="$target/scripts"
-    echo "[INFO] 完整工具已就绪：$target（已有文件保留）"
+    echo "[INFO] shell-utils Git 仓库已就绪：$target"
+    echo "[INFO] 后续更新：git -C \"$target\" pull --ff-only"
+    if [[ -n "$backup" ]]; then
+        echo "[INFO] 旧目录已完整备份：$backup；本地脚本修改请对比后合并。"
+    fi
 }
 
 _install_shell_utils || exit 1

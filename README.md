@@ -18,7 +18,8 @@ tests/      不依赖真实 NPU 的回归测试
 - `proxy.sh` 和 `detect_soc.sh` 需要 **source**，才能把环境变量留在当前 shell。
 - 不要只复制一个主脚本：构建依赖同目录辅助脚本，精度评测还依赖 `datasets/`。
 - `AFD_HOME_NAME=my_afd` 对应共享目录 `/home/my_afd`；AFD 构建目录默认是其下的 `AFD/`。构建可用 `AFD_ROOT` 覆盖完整路径。
-- `create_container.sh` 会把 `scripts/`、`docs/`、`datasets/` 和本 README 复制到所选目录的 `shell-utils/`。这是保留已有文件的部署副本，不含 Git 历史，也不会自动覆盖升级已有脚本。
+- `create_container.sh` 将真实 Git 仓库部署到所选目录的 `shell-utils/`，包含 `.git`，可执行 `git pull --ff-only`。优先从本机完整仓库的 `main` 克隆，`origin` 默认指向 GitHub；没有本地 Git 仓库时需要网络/代理。可用 `AFD_SHELL_UTILS_REPO` 覆盖 origin 地址。
+- 已有 Git 仓库不自动更新、不覆盖本地修改。旧的无 `.git` 文件副本会先整体备份到 `shell-utils.backup.*/shell-utils/`，再切换为真实仓库；代理凭据和缓存迁移到 `scripts/`，旧脚本修改保留在备份中供手工合并。
 
 ## 每个脚本做什么
 
@@ -53,14 +54,24 @@ tests/      不依赖真实 NPU 的回归测试
 
 ### 1. 宿主机创建容器
 
-镜像须提前 pull/load；脚本中的 NPU 设备和挂载路径必须适用于当前机器。下面选择自定义共享目录：
+宿主机需安装 Git 和 Docker，镜像须提前 pull/load；脚本中的 NPU 设备和挂载路径必须适用于当前机器。下面选择自定义共享目录：
 
 ```bash
 IMAGE='your-local-ascend-image:tag'
 AFD_HOME_NAME=my_afd bash scripts/create_container.sh "$IMAGE" my-afd host
 ```
 
-工具随后位于 `/home/my_afd/shell-utils/`。脚本会进入容器；后续终端需要自行进入同一容器并切换到该工具根目录。
+工具随后位于 `/home/my_afd/shell-utils/`，是真实 Git 工作区。脚本会进入容器；后续终端需要自行进入同一容器并切换到该工具根目录。
+
+更新工具时，在该目录执行：
+
+```bash
+cd /home/my_afd/shell-utils
+git status --short
+git pull --ff-only
+```
+
+本地有修改时先检查 `git diff` 并自行合并或保存，不要用强制重置覆盖它们。已有无 `.git` 的旧副本不能直接 pull；使用更新后的容器脚本重新初始化即可按上述规则备份迁移，无需重建容器。迁移后请重新 `cd` 到工具目录。
 
 桥接网络示例见容器脚本头部；宿主机的 `127.0.0.1` 隧道代理不能直接作为 bridge 容器的代理地址。初始代理通常在加载时隐藏提示输入密码。
 
@@ -172,6 +183,7 @@ Windows 需安装 Git Bash，并将 `BASH_FOR_TEST` 指向其可执行文件，�
 | [test_gsm8k_deploy.py](tests/test_gsm8k_deploy.py) | 数据包校验、部署与安装路径 |
 | [test_preflight.py](tests/test_preflight.py) | SSL 扫描和构建前检查 |
 | [test_proxy.py](tests/test_proxy.py) | 代理解析、探测和容器初始化 |
+| [test_shell_utils_deploy.py](tests/test_shell_utils_deploy.py) | 真实 Git 部署、旧目录备份迁移、凭据保留、pull 与失败恢复 |
 | [test_soc.py](tests/test_soc.py) | SOC 探测、导出与 stamp |
 | [test_ssl_fix.py](tests/test_ssl_fix.py) | 库隔离修复、镜像供体与撤销 |
 

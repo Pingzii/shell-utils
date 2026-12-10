@@ -1,4 +1,16 @@
 #!/usr/bin/env bash
+# 用途：为已有容器补齐/更新 glog、plog、plogls、plogerr、ais、ais_vllm_api 六个别名。
+# 执行位置：已有 AISBench 的容器内，当前目录为完整仓库根目录。
+# 前提：Python 3、Bash、已安装 ais_bench_benchmark 和内置 datasets/ 资源。
+# 使用示例：
+#   bash scripts/update_container_bashrc.sh
+#   source ~/.bashrc
+# 先写到单独文件检查，再按需要加载：
+#   BASHRC_FILE=/tmp/afd-aliases.bashrc bash scripts/update_container_bashrc.sh
+#   source /tmp/afd-aliases.bashrc
+# 会先部署内置 GSM8K，再备份/修改目标 .bashrc；不自动 source，不创建容器。
+# 可用 PYTHON 选择解释器；不接收位置参数，也不支持 --help。
+#
 set -euo pipefail
 
 # 旧容器补丁：补齐/更新 create_container.sh 中的全部六个别名。

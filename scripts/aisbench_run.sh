@@ -1,4 +1,19 @@
 #!/usr/bin/env bash
+# 用途：统一运行 GSM8K 精度测试和 synthetic_gen 性能测试，自动发现服务模型。
+# 执行位置：能访问 Attention API 的测试环境；命令从仓库根目录执行。
+# 前提：Python 3、curl、可用服务和本机可读的 tokenizer/权重目录；首次安装需网络。
+# 使用示例：
+#   bash scripts/aisbench_run.sh accuracy --port 18000
+#   bash scripts/aisbench_run.sh accuracy --port 18000 --max-out-len 4096
+#   bash scripts/aisbench_run.sh perf --port 18000 --input-len 4096 --output-len 512 --concurrency 32 --request-count 128
+#   bash scripts/aisbench_run.sh perf --port 18000 --prepare-only
+#   bash scripts/aisbench_run.sh perf /mnt/share/weight/DeepSeek-V4-Flash DeepSeek-V4-Flash 18000 4096 512 32 128
+# --prepare-only 只跳过正式测试，仍访问服务、可能安装 AISBench、改共享配置和 .bashrc。
+# accuracy 默认输出2048；perf 默认输入16384/输出1024/并发128/请求128。
+# 服务 max-model-len 须大于输入+输出并预留模板开销；默认启动脚本的9216不足以跑默认16K性能负载。
+# 输出：outputs/aisbench_<模式>_<时间>_<PID>/（可用 AISBENCH_WORK_DIR 覆盖）。
+# 会修改当前安装的 AISBench 配置、备份原文件；同一安装不要并行运行配置写入。
+#
 set -euo pipefail
 
 # 统一精度 / 性能入口，自动发现服务模型：

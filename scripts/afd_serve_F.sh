@@ -1,4 +1,13 @@
 #!/usr/bin/env bash
+# 用途：启动 AFD FFN 角色；默认卡 4,5,6,7，API 端口 18010。
+# 执行位置：已安装 AFD 推理栈的 Ascend 容器内；以下命令从仓库根目录执行。
+# 使用示例（先启动本脚本，再在另一个终端启动 afd_serve_A.sh）：
+#   bash scripts/afd_serve_F.sh
+#   bash scripts/afd_serve_F.sh --enforce-eager
+#   DBO=1 QUANT_MODE=4 GATE_ON_ATTENTION=false bash scripts/afd_serve_F.sh
+# 前提：模型目录可读、4 张默认 FFN 卡可用；两端使用相同模型和传输/路由配置。
+# 输出：前台 vllm 服务及日志；客户端发请求到 Attention，不是 FFN 端口。
+#
 # AFD FFN role -- DeepSeek-V4-Flash, matrix-reproducible variant.
 # Start THIS role first, then the attention role (8 s apart; the AFD connector
 # waits only 1801 s for all clients to join).

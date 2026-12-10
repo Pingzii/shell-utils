@@ -1,4 +1,19 @@
 #!/usr/bin/env bash
+# 用途：检查/预览/修复 OpenSSL 动态库冲突，使用独立命令包装器隔离库路径。
+# 执行位置：容器内；带 -c 的命令在有 Docker 权限的宿主机运行。
+# 前提：Python 3 能启动，Git/curl/CMake 可定位；修复需要可用的兼容库。
+# 使用示例（从仓库根目录执行）：
+#   bash scripts/afd_ssl_fix.sh check
+#   bash scripts/afd_ssl_fix.sh print --state-dir /home/my_afd/AFD/.ssl-repair
+#   bash scripts/afd_ssl_fix.sh apply --state-dir /home/my_afd/AFD/.ssl-repair
+#   source /home/my_afd/AFD/.ssl-repair/env.sh
+#   bash scripts/afd_ssl_fix.sh apply -c my-afd --state-dir /home/my_afd/AFD/.ssl-repair
+#   bash scripts/afd_ssl_fix.sh revert --state-dir /home/my_afd/AFD/.ssl-repair
+# 默认 action=check；print 只预览方案；apply 才写受管 env.sh/包装器。
+# source 仅在 apply 实际生成 env.sh 后执行；revert 后使用未加载修复环境的新 shell。
+# 默认状态目录受 AFD_ROOT/AFD_HOME_NAME 影响；同一次修复始终使用相同 --state-dir。
+# 宿主机 apply 缺库时可能启动临时镜像供体并复制库；不覆盖系统库或 .bashrc。
+#
 # OpenSSL 动态库自动修复。默认 check；apply 只写独立目录和命令包装器。
 # 容器内：bash afd_ssl_fix.sh apply [--state-dir DIR] [--candidate-dir DIR]
 # 宿主机：bash afd_ssl_fix.sh apply -c CONTAINER [--image IMAGE]

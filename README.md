@@ -1,0 +1,189 @@
+# shell-utils
+
+面向 Linux / Ascend 环境的容器初始化、AFD 构建与启动、AISBench 评测和诊断工具集。
+
+**先按任务选脚本，再读该脚本开头的使用示例。** 下文命令都从仓库根目录执行；示例中的镜像名、IP、模型路径和目录名需要按实际环境替换。Shell 工具使用 Bash，只有服务发现辅助工具直接使用 Python。
+
+## 目录与运行约定
+
+```text
+README.md   工具索引、常用流程、agent 调用说明
+scripts/    17 个工具脚本，每个文件开头有用途、前提和示例
+docs/       专题指南与历史实验/交接说明
+datasets/   GSM8K 压缩包、校验清单和许可，精度测试需要保留
+tests/      不依赖真实 NPU 的回归测试
+```
+
+- 大多数工具在 Ascend 容器内执行；创建容器在宿主机执行，评测在能访问服务的环境执行。
+- `proxy.sh` 和 `detect_soc.sh` 需要 **source**，才能把环境变量留在当前 shell。
+- 不要只复制一个主脚本：构建依赖同目录辅助脚本，精度评测还依赖 `datasets/`。
+- `AFD_HOME_NAME=my_afd` 对应共享目录 `/home/my_afd`；AFD 构建目录默认是其下的 `AFD/`。构建可用 `AFD_ROOT` 覆盖完整路径。
+- `create_container.sh` 会把 `scripts/`、`docs/`、`datasets/` 和本 README 复制到所选目录的 `shell-utils/`。这是保留已有文件的部署副本，不含 Git 历史，也不会自动覆盖升级已有脚本。
+
+## 每个脚本做什么
+
+### 容器、代理与环境
+
+| 脚本 | 主要用途 | 运行位置 / 方式 | 会产生的变化 |
+| --- | --- | --- | --- |
+| [create_container.sh](scripts/create_container.sh) | 创建或启动 Ascend Docker 容器，部署工具，初始化 shell | 宿主机 / `bash` | 容器、共享工作目录、代理配置及容器 `/root/.bashrc`；最后进入交互 shell |
+| [proxy.sh](scripts/proxy.sh) | 解析代理，配置 Shell、Git、pip 和 CMake | 宿主机或容器 / `source` | 代理环境变量、用户 pip 与全局 Git 配置；交互凭据默认可保存 |
+| [resolve_proxy_ip.sh](scripts/resolve_proxy_ip.sh) | 发现并探测代理，返回完整 `HOST:PORT` | 代理可达环境 / `bash` | 默认读写地址缓存；`--no-cache` 可关闭缓存 |
+| [detect_soc.sh](scripts/detect_soc.sh) | 从实际 NPU 探测并导出 `SOC_VERSION` | NPU 可见的容器 / `source` | 当前 shell 的 SOC 环境变量，不写配置文件 |
+| [init_container_ssh.sh](scripts/init_container_ssh.sh) | 安装并启动容器 SSH，配置 root 密码登录 | 支持 yum 的容器 / root + `bash` | 软件包、root 密码、sshd 配置、host key；监听容器端口22 |
+| [update_container_bashrc.sh](scripts/update_container_bashrc.sh) | 为旧容器更新六个常用别名，并部署 GSM8K | 已安装 AISBench 的容器 / `bash` | 备份/修改 `~/.bashrc` 与 AISBench 数据目录；需手动 source 生效 |
+
+### 构建、服务、评测与辅助工具
+
+| 脚本 | 主要用途 | 运行位置 / 方式 | 输出或影响 |
+| --- | --- | --- | --- |
+| [afd_build_and_compile.sh](scripts/afd_build_and_compile.sh) | 构建 AFD 推理栈：vLLM、vLLM-Ascend、afd-plugin | Ascend 容器 / `bash` | 源码、Python 包、AFD 算子、日志与 build stamp |
+| [afd_preflight.sh](scripts/afd_preflight.sh) | 检查 SSL、动态库和实际 HTTPS 下载通路 | 容器；或宿主机加 `-c` / `bash` | 终端检查项，可选 JSON 报告；单独执行不修复 |
+| [afd_ssl_fix.sh](scripts/afd_ssl_fix.sh) | OpenSSL 冲突的检查、方案预览、隔离修复与撤销 | 容器；或宿主机加 `-c` / `bash` | `apply` 生成独立包装器和 `env.sh`，不覆盖系统库 |
+| [afd_serve_F.sh](scripts/afd_serve_F.sh) | 启动 AFD FFN 角色，先于 Attention 启动 | 已构建的 Ascend 容器 / `bash` | 前台服务；默认卡4–7、端口18010 |
+| [afd_serve_A.sh](scripts/afd_serve_A.sh) | 启动 AFD Attention 角色，接收客户端请求 | 已构建的 Ascend 容器 / `bash` | 前台服务；默认卡0–3、API 端口18000 |
+| [aisbench_run.sh](scripts/aisbench_run.sh) | 统一 GSM8K 精度与 synthetic_gen 性能测试 | 可访问 Attention API 的环境 / `bash` | 可安装 AISBench，改共享配置/别名，写数据和结果 |
+| [discover_vllm_model.py](scripts/discover_vllm_model.py) | 发现真实服务端口、模型名和本机权重路径 | 可访问服务的环境 / `python3` | stdout JSON，失败信息在 stderr；不安装或修改服务 |
+| [install_gsm8k.sh](scripts/install_gsm8k.sh) | 校验并部署内置 GSM8K，不联网下载数据 | AISBench 环境 / `bash` | `ais_bench/datasets/gsm8k/`，不同旧数据先备份 |
+| [test_openai_api.sh](scripts/test_openai_api.sh) | OpenAI 兼容模型列表与聊天接口冒烟检查 | 可访问 Attention API 的环境 / `bash` | 回复、finish_reason、usage；不是精度/性能基准 |
+| [vllm_build_latest.sh](scripts/vllm_build_latest.sh) | 构建两个上游 main，作为独立对照栈 | 专用 Ascend 容器 / `bash` | 替换当前 Python 的 vLLM/vLLM-Ascend，不装 afd-plugin |
+| [deploy_green_zone_agent.sh](scripts/deploy_green_zone_agent.sh) | 部署 Claude Code 与 inference-toolkit | 绿区 Linux arm64 / root 或有对应写权限 + `bash` | 工具安装、工作区、Claude 配置和持久化 Key；默认还会修改 hosts |
+
+## 常用 AFD 流程
+
+### 1. 宿主机创建容器
+
+镜像须提前 pull/load；脚本中的 NPU 设备和挂载路径必须适用于当前机器。下面选择自定义共享目录：
+
+```bash
+IMAGE='your-local-ascend-image:tag'
+AFD_HOME_NAME=my_afd bash scripts/create_container.sh "$IMAGE" my-afd host
+```
+
+工具随后位于 `/home/my_afd/shell-utils/`。脚本会进入容器；后续终端需要自行进入同一容器并切换到该工具根目录。
+
+桥接网络示例见容器脚本头部；宿主机的 `127.0.0.1` 隧道代理不能直接作为 bridge 容器的代理地址。初始代理通常在加载时隐藏提示输入密码。
+
+### 2. 容器内预检与构建
+
+```bash
+cd /home/my_afd/shell-utils
+export AFD_HOME_NAME=my_afd
+
+# 单独诊断，不修复动态库
+bash scripts/afd_preflight.sh --no-net
+
+# 构建入口的预检：必要时也会尝试 SSL 隔离修复
+bash scripts/afd_build_and_compile.sh --preflight-only
+
+# 新容器首次完整构建；--force 会删除并重新 clone 对应源码，先保存本地改动
+bash scripts/afd_build_and_compile.sh --force
+```
+
+`--no-net` 只代表不做网络探测；完整构建仍可能需要网络。普通重复构建可不加 `--force`，但仅适用于确认已在当前容器完整安装过的环境。构建脚本不替你 source 代理；需要时先运行 `source scripts/proxy.sh`。
+
+### 3. 两个终端依次启动 F 和 A
+
+当前默认权重是 `/mnt/share/weight/DeepSeek-V4-Flash`，两端都可用 `MODEL_PATH`、`SERVED_MODEL_NAME` 覆盖。这里的默认配置不等同于 `docs/` 中历史 V4.1 实验配置。
+
+```bash
+# 终端1，同一容器的仓库根目录：先启动 FFN
+bash scripts/afd_serve_F.sh
+
+# 终端2，同一容器的仓库根目录：再启动 Attention
+bash scripts/afd_serve_A.sh
+```
+
+| 开关 | 默认 | 另一种选择 |
+| --- | --- | --- |
+| gate 计算位置 | `GATE_ON_ATTENTION=false`，在 FFN | `true` 放到 Attention |
+| 图 / eager | `ENFORCE_EAGER=0`，FULL_DECODE_ONLY | `--enforce-eager` 或 `ENFORCE_EAGER=1` |
+| DBO | `DBO=0` | `DBO=1`；阈值 `DBO_DEC=32 DBO_PRE=512` |
+| A2E 传输量化 | `QUANT_MODE=0`，BF16 | `QUANT_MODE=4`，MXFP8 |
+
+两端使用匹配的模型、rank 数、connector 地址/端口及上述开关。MXFP8 选项只控制 connector 传输量化，不是模型权重量化，也不改变默认 `KV_CACHE_DTYPE=fp8`。
+
+例如 eager + MXFP8 + gate 在 FFN：
+
+```bash
+# 在两个终端分别执行，仍然先 F 后 A
+QUANT_MODE=4 GATE_ON_ATTENTION=false bash scripts/afd_serve_F.sh --enforce-eager
+QUANT_MODE=4 GATE_ON_ATTENTION=false bash scripts/afd_serve_A.sh --enforce-eager
+```
+
+默认 Attention API 为 `127.0.0.1:18000`，FFN 为18010，connector 为6239。客户端请求只发 Attention；启动命令持续运行是正常现象，需等待 API 就绪后再评测。
+
+### 4. 冒烟、精度和性能
+
+```bash
+# 接口冒烟
+bash scripts/test_openai_api.sh 18000
+
+# GSM8K 精度
+bash scripts/aisbench_run.sh accuracy --port 18000
+
+# 显式选择一组能装进当前默认9216上下文的小性能负载
+bash scripts/aisbench_run.sh perf --port 18000 \
+  --input-len 4096 --output-len 512 --concurrency 32 --request-count 128
+```
+
+性能默认值是输入16384 / 输出1024 / 并发128 / 请求128；服务的 `MAX_MODEL_LEN` 必须大于输入+输出，并为 chat template 留余量。它不能直接套用启动脚本默认的9216上下文。
+
+`aisbench_run.sh --prepare-only` 仍会发现服务、可能安装包、部署数据并改配置，只跳过正式测试。结果默认写到 `outputs/aisbench_<模式>_<时间>_<PID>/`，可用 `AISBENCH_WORK_DIR` 覆盖。一次共享安装上的评测配置会被改写，不要并行运行多个配置写入。
+
+## 供 agent 检索与调用
+
+1. 先从上表按任务选入口，并读取脚本头部，确认运行位置、前提、参数和写入范围。不要用“无参数批量执行所有脚本”来探测功能。
+2. 诊断优先选择专用入口：`afd_preflight.sh --no-net` 检查本地依赖；`afd_ssl_fix.sh check/print` 检查或预览库修复；`discover_vllm_model.py` 发现服务。它们不替代 NPU 实际推理验证。
+3. 自动化时显式指定目录、容器、模型、端口和执行模式，避免交互默认值；A/F 服务要在独立终端/进程启动。创建容器会进入交互 shell，不是只返回容器 ID 的接口。
+4. 需要当前 shell 状态时 source `proxy.sh` / `detect_soc.sh` 并检查返回码；不要从另一个 Bash 子进程期待获得环境变量。
+5. 读取 JSON/退出码确认结果，不只匹配“Complete/PASS”字样；接口冒烟的 PASS 不代表最终回答完整、精度或性能达标。代理解析成功也不等于认证转发成功。
+6. 本仓库脚本会在所用环境中操作配置或包；`--force` 会重建源码，`--prepare-only` 会准备和修改评测配置。Key/代理密码通过既有交互或环境提供，不写进文档、提交或对外日志。
+
+### 可解析输出与参数入口
+
+| 需求 | 入口 / 结果 |
+| --- | --- |
+| 代理地址 | `bash scripts/resolve_proxy_ip.sh --quiet` → stdout `HOST:PORT`；0 成功，1 不可用，2 参数错误 |
+| 模型发现 | `python3 scripts/discover_vllm_model.py --port 18000` → stdout JSON：`host/port/model_name/model_path/port_source/path_source`；0 成功，2 失败 |
+| SSL 报告 | `bash scripts/afd_preflight.sh --json runs/preflight.json` → `network_checked/fails/warns/checks`；0 通过，2 扫描失败，3 参数错误 |
+| 构建记录 | AFD 根目录的 `logs/afd_build_all.log`、`logs/afd_preflight.json` 和 `.build_stamps/` |
+| 评测记录 | `AISBENCH_WORK_DIR` 或脚本打印的结果目录；其中保存 `service_info.json` |
+
+支持 `--help` 的 Shell 入口：`afd_preflight.sh`、`afd_ssl_fix.sh`、`afd_serve_A.sh`、`afd_serve_F.sh`、`aisbench_run.sh`、`deploy_green_zone_agent.sh`、`install_gsm8k.sh`、`resolve_proxy_ip.sh`、`vllm_build_latest.sh`。Python 辅助工具 `discover_vllm_model.py` 也支持 `--help`。其他脚本的用法以文件头部为准。
+
+## 回归测试
+
+这些测试使用临时目录、模拟依赖和本地服务，不要求真实 NPU，但也不证明 Ascend 实机服务可运行：
+
+```bash
+python3 -m unittest discover -s tests -v
+
+# 只跑服务发现与 AISBench 测试
+python3 -m unittest discover -s tests -p 'test_gsm8k_benchmark.py' -v
+```
+
+Windows 需安装 Git Bash，并将 `BASH_FOR_TEST` 指向其可执行文件，设置 `PYTHONUTF8=1`。每个测试文件顶部也有单独执行示例。
+
+| 测试文件 | 覆盖范围 |
+| --- | --- |
+| [test_gsm8k_benchmark.py](tests/test_gsm8k_benchmark.py) | 模型发现、精度/性能配置、参数兼容 |
+| [test_gsm8k_deploy.py](tests/test_gsm8k_deploy.py) | 数据包校验、部署与安装路径 |
+| [test_preflight.py](tests/test_preflight.py) | SSL 扫描和构建前检查 |
+| [test_proxy.py](tests/test_proxy.py) | 代理解析、探测和容器初始化 |
+| [test_soc.py](tests/test_soc.py) | SOC 探测、导出与 stamp |
+| [test_ssl_fix.py](tests/test_ssl_fix.py) | 库隔离修复、镜像供体与撤销 |
+
+## 详细文档
+
+- [专题文档目录](docs/README.md)
+- [代理自动解析与配置](docs/proxy.md)
+- [SSL 扫描与隔离修复](docs/afd_preflight.md)
+- [AISBench、GSM8K 与服务发现](docs/gsm8k.md)
+- [上游最新栈构建](docs/vllm_build_latest.md)
+- [AFD 性能运行手册](docs/afd_deepseek_v4_perf_green_runbook.md)
+- [DeepSeek-V4.1 验证指南](docs/DEEPSEEK_V41_AFD_TEST_GUIDE.md)
+- [DeepSeek-V4.1 交接说明](docs/DEEPSEEK_V41_HANDOFF_TO_QINGYUAN.md)
+- [绿区 Agent 部署说明](docs/green_zone_agent_serve_guide.md)
+
+专题文档可能记录特定机器、镜像或历史实验参数；实际调用以当前脚本和服务打印的配置为准。

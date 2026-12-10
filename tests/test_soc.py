@@ -1,3 +1,8 @@
+# 用途：SOC 探测、导出与构建 stamp 回归；无需真实 NPU，使用临时目录/模拟依赖。
+# 使用示例（从仓库根目录执行）：
+#   python3 -m unittest discover -s tests -p 'test_soc.py' -v
+# Windows 请把 BASH_FOR_TEST 指向 Git Bash，并设置 PYTHONUTF8=1。
+# 会启动本地模拟进程/服务或写临时目录；结果不代表 Ascend 实机验证通过。
 """Hardware-independent checks for SOC detection, export and build stamps.
 
 Run: python3 -m unittest discover -s tests -v

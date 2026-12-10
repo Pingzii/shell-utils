@@ -1,4 +1,19 @@
 #!/usr/bin/env bash
+# 用途：在绿区 Linux arm64 部署 Claude Code 和 inference-toolkit 工作区。
+# 执行位置：目标绿区环境，通常是持久化目录已挂载的容器；从仓库根目录执行。
+# 前提：可读取所选目录的 proxy.sh；离线安装包已就绪或其 scp 来源可达。
+# 默认安装/修改系统目录需要 root 或对应写权限；toolkit 部署还需内网仓库或离线包。
+# 使用示例：
+#   bash scripts/deploy_green_zone_agent.sh --help
+#   AFD_HOME_NAME=my_afd bash scripts/deploy_green_zone_agent.sh
+#   bash scripts/deploy_green_zone_agent.sh --green-home /home/my_afd --skip-hosts --skip-toolkit
+#   bash scripts/deploy_green_zone_agent.sh --green-home /home/my_afd --refresh-api-key
+# 首次运行/刷新 Key 需要交互终端；Key 隐藏输入，不作为命令行参数。
+# 会安装工具、写 Claude 配置和持久化 Key；默认还会更新 /etc/hosts、部署 toolkit。
+# --skip-hosts 避免修改 hosts；--skip-toolkit 只跳过 toolkit，仍执行 Claude 安装/配置。
+# 输出：<green-home>/inference-toolkit、.secrets/claude.key，以及 ~/.claude/settings.json。
+# 这是独立工具，不是运行 AFD 服务的必需步骤；详细部署说明见 docs/green_zone_agent_serve_guide.md。
+#
 set -euo pipefail
 
 # 华为绿区（Linux arm64）Claude Code + inference-toolkit 一键部署脚本。

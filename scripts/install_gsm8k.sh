@@ -1,4 +1,16 @@
 #!/usr/bin/env bash
+# 用途：将仓库内置 GSM8K 校验后部署到当前 AISBench 包，完全使用本地数据。
+# 执行位置：已安装 AISBench 的测试环境，当前目录为仓库根目录。
+# 前提：Python 3；保留 datasets/ 下的 zip、manifest 和 LICENSE；无需联网下载数据。
+# 使用示例：
+#   bash scripts/install_gsm8k.sh
+#   bash scripts/install_gsm8k.sh --required
+#   bash scripts/install_gsm8k.sh --required --package-dir /path/to/ais_bench
+# --package-dir 必须是 ais_bench 包目录，不是其父目录；示例路径需替换。
+# 默认按当前 Python 的 pip show 定位，未安装时提示暂缓；--required 将此情况视为失败。
+# 可用 --data-dir 指定数据资源目录；输出 <包目录>/datasets/gsm8k/。
+# 相同数据跳过，已有不同数据先备份；不安装 AISBench、不运行评测。
+#
 # 从 shell-utils 内置数据包部署 GSM8K；不联网、不安装 Python 包。
 # bash install_gsm8k.sh [--required] [--package-dir /path/to/ais_bench]
 # 默认按 pip show 定位，Editable project location/ais_bench 优先于 Location/ais_bench。

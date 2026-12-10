@@ -1,4 +1,15 @@
 #!/usr/bin/env bash
+# 用途：构建上游最新 main 的 vLLM + vLLM-Ascend，作为独立对照栈，不安装 afd-plugin。
+# 执行位置：有 CANN、可用 torch/torch_npu、NPU 和网络的专用 Ascend 容器。
+# 使用示例（从仓库根目录执行）：
+#   bash scripts/vllm_build_latest.sh --help
+#   BUILD_ROOT=/home/my_afd/AFD-latest bash scripts/vllm_build_latest.sh
+#   BUILD_ROOT=/home/my_afd/AFD-latest MAX_JOBS=8 bash scripts/vllm_build_latest.sh
+# 无须 --force，每次都会安装；本地源码有改动时停止，不 reset/删除它。
+# BUILD_ROOT 默认 /home/s00988495/AFD-latest，不自动沿用 AFD_HOME_NAME，请按需显式设置。
+# 即使源码目录不同，也会替换当前 Python 环境中的包；在独立容器中运行。
+# 输出：BUILD_ROOT/logs/ 下构建日志、torch constraints 和 helper patch。
+#
 set -Eeuo pipefail
 
 # 拉取两个上游 main 的最新代码，依次安装 vLLM empty、vLLM-Ascend。

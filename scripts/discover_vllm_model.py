@@ -1,4 +1,17 @@
 #!/usr/bin/env python3
+# 用途：发现运行中的 vLLM API、真实模型名和本机可用权重路径，向 stdout 输出 JSON。
+# 执行位置：能访问目标服务且可读取 tokenizer/权重目录的测试环境；从仓库根目录执行。
+# 前提：Python 3 和 curl；本地进程补充发现使用 /proc，可用 ss 时进一步核实监听端口。
+# 使用示例：
+#   python3 scripts/discover_vllm_model.py
+#   python3 scripts/discover_vllm_model.py --port 18000
+#   python3 scripts/discover_vllm_model.py --host 192.0.2.10 --port 18000 --model-path /mnt/share/weight/DeepSeek-V4-Flash
+#   python3 scripts/discover_vllm_model.py --port 18000 --model DeepSeek-V4-Flash > service_info.json
+# 192.0.2.10 为示例地址，需替换为实际主机；鉴权通过 OPENAI_API_KEY 环境变量提供。
+# 多服务/多模型时用 --port/--model 选择；远端服务的路径不可本地读取时须传 --model-path。
+# JSON 字段包括 host、port、model_name、model_path、port_source、path_source。
+# 成功退出0，失败退出2且错误写 stderr；不会安装软件或改服务配置。
+#
 """Resolve a running vLLM service from /v1/models without guessing model names."""
 import argparse
 import json

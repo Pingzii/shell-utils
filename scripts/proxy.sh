@@ -1,4 +1,19 @@
 #!/usr/bin/env bash
+# 用途：解析并配置当前 shell、Git、pip、CMake 使用的 IPOP 代理。
+# 执行位置：需要代理的宿主机/容器 shell；下面从仓库根目录 source。
+# 前提：Bash 4+、Git、pip3、同目录 resolve_proxy_ip.sh；代理本身已启动并可达。
+# 使用示例（认证优先复用现有值/凭据，否则隐藏提示输入）：
+#   source scripts/proxy.sh
+# 显式指定主机和端口（示例 IP 需替换）：
+#   export PROXY_IP=192.0.2.10 PROXY_PORT=8080
+#   source scripts/proxy.sh
+# 恢复 Git/CMake TLS 校验并禁止保存本次交互凭据：
+#   export PROXY_INSECURE_SSL=0 AFD_PROXY_SAVE_CRED=0
+#   source scripts/proxy.sh
+# 必须 source，不能 bash 执行；不要把代理密码写进示例命令或日志。
+# 会修改代理环境变量、用户 pip 和全局 Git 配置；默认可保存 scripts/.proxy_auth。
+# 本环境默认关闭 Git/CMake TLS 校验；完成只代表配置写入，不等于认证转发成功。
+#
 # 用法：source ./proxy.sh（不要 bash proxy.sh，否则变量无法保留）。
 # 代理地址自动解析：同目录 resolve_proxy_ip.sh 给 HOST:PORT；PROXY_IP/PROXY_PORT
 # 显式设置时以显式值为准（PROXY_IP 只填主机/IP，端口用 PROXY_PORT）。

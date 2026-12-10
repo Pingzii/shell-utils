@@ -1,3 +1,8 @@
+# 用途：服务发现、AISBench 精度/性能和旧参数兼容回归；无需真实 NPU，使用临时目录/模拟依赖。
+# 使用示例（从仓库根目录执行）：
+#   python3 -m unittest discover -s tests -p 'test_gsm8k_benchmark.py' -v
+# Windows 请把 BASH_FOR_TEST 指向 Git Bash，并设置 PYTHONUTF8=1。
+# 会启动本地模拟进程/服务或写临时目录；结果不代表 Ascend 实机验证通过。
 """Service discovery and unified accuracy / synthetic performance regressions."""
 import ast
 import contextlib

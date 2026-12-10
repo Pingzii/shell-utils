@@ -1,4 +1,18 @@
 #!/usr/bin/env bash
+# 用途：在 Ascend 容器内构建 vLLM、vLLM-Ascend 和 afd-plugin。
+# 执行位置：容器内，当前目录为 shell-utils 仓库根目录。
+# 前提：可用的 CANN、torch/torch_npu、NPU 和网络/代理；保留同目录辅助脚本。
+# 使用示例：
+#   AFD_HOME_NAME=my_afd bash scripts/afd_build_and_compile.sh --preflight-only
+#   AFD_HOME_NAME=my_afd bash scripts/afd_build_and_compile.sh --force
+#   AFD_HOME_NAME=my_afd bash scripts/afd_build_and_compile.sh
+#   AFD_ROOT=/home/my_afd/AFD bash scripts/afd_build_and_compile.sh --preflight-only
+# 参数：--preflight-only 只扫描/必要时修复 SSL；--force 强制重新 clone 和构建。
+# 首次/新容器完整构建用 --force；它会删除对应源码目录，先保存本地修改。
+# 重复构建仅在确认当前容器已安装成功后省略 --force，沿用 HEAD/SOC stamp。
+# 输出：AFD 根目录下 logs/afd_build_all.log、logs/afd_preflight.json、.build_stamps/。
+# 会改变当前 Python 环境；不负责建容器或加载代理。更多说明见 README.md。
+#
 #
 # =============================================================================
 # afd_build_and_compile.sh

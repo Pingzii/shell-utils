@@ -1,4 +1,15 @@
 #!/usr/bin/env bash
+# 快速使用：解析/探测代理 HOST:PORT，适用于需要地址但不想配置 Git/pip 的调用者。
+# 执行位置：代理可达的 Linux shell；以下命令从仓库根目录执行。
+# 使用示例：
+#   bash scripts/resolve_proxy_ip.sh --quiet
+#   bash scripts/resolve_proxy_ip.sh --check 192.0.2.10:8080 --require-verify
+#   bash scripts/resolve_proxy_ip.sh --no-cache --deadline 10
+#   endpoint="$(bash scripts/resolve_proxy_ip.sh --quiet)" || exit 1
+# 前提：Bash 的 /dev/tcp 可用；有 curl 时做 HTTP 探测。示例地址需替换。
+# stdout 默认只输出 HOST:PORT，诊断走 stderr；--no-cache 禁止读写地址缓存。
+# 不加载凭据、不写 Git/pip；HTTP 探测接受407，不等于带密码的实际转发已验证。
+#
 # resolve_proxy_ip.sh — 解析绿区 IPOP 代理的 **host:port**，供所有需要代理地址的脚本调用。
 #
 # v2（按评审意见修正）：

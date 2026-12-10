@@ -1,4 +1,16 @@
 #!/usr/bin/env bash
+# 用途：通过 torch_npu 探测实际 Ascend 芯片，并在当前 shell 导出 SOC_VERSION。
+# 执行位置：NPU 可见的 Ascend 容器内，当前目录为仓库根目录。
+# 前提：python3、可 import 的 torch/torch_npu、至少一张可见 NPU。
+# 使用示例：
+#   source scripts/detect_soc.sh
+#   printf '%s\n' "$SOC_VERSION"
+# 或一次完成并只在成功时读取：
+#   source scripts/detect_soc.sh && printf 'SOC_VERSION=%s\n' "$SOC_VERSION"
+# 必须 source 才能保留变量；bash scripts/detect_soc.sh 只在子进程中设置它。
+# 已有 SOC_VERSION 与探测结果不同会告警并覆盖；无设备/无法识别时失败，不猜默认值。
+# 构建脚本会自动 source 本脚本；单独运行主要用于排查 SOC 选择。
+#
 #
 # =============================================================================
 # detect_soc.sh

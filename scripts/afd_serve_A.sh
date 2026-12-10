@@ -1,4 +1,13 @@
 #!/usr/bin/env bash
+# 用途：启动 AFD Attention 角色；默认卡 0,1,2,3，API 端口 18000。
+# 执行位置：已安装 AFD 推理栈的 Ascend 容器内；以下命令从仓库根目录执行。
+# 使用示例（先在另一个终端启动 afd_serve_F.sh，且两端配置匹配）：
+#   bash scripts/afd_serve_A.sh
+#   bash scripts/afd_serve_A.sh --enforce-eager
+#   DBO=1 QUANT_MODE=4 GATE_ON_ATTENTION=false bash scripts/afd_serve_A.sh
+# 前提：模型目录可读、4 张默认 Attention 卡可用；MODEL_PATH 可覆盖默认权重路径。
+# 输出：前台 vllm 服务及日志；下方保留全部开关和 A/F 配套示例。
+#
 # AFD Attention role -- DeepSeek-V4-Flash, matrix-reproducible variant.
 # All knobs come from the environment so one file covers every arm:
 #   GATE_ON_ATTENTION=true|false   routing side       (perf table: FFN / Attention)

@@ -1,4 +1,17 @@
 #!/usr/bin/env bash
+# 用途：在宿主机创建/启动 Ascend Docker 容器，部署工具并初始化容器 shell。
+# 执行位置：Linux Ascend 宿主机，当前目录为完整 shell-utils 仓库根目录。
+# 前提：Docker 可用、本地镜像已加载、脚本列出的 NPU 设备及挂载路径存在。
+# 使用示例（先将 IMAGE 替换为实际本地镜像名）：
+#   IMAGE='your-local-ascend-image:tag'
+#   AFD_HOME_NAME=my_afd bash scripts/create_container.sh "$IMAGE" my-afd host
+#   AFD_HOME_NAME=my_afd bash scripts/create_container.sh "$IMAGE" my-afd port 2222:22 18000:18000
+# AFD_HOME_NAME 选择 /home 下的目录；未设置时交互输入，回车使用 s00988495。
+# 工具复制到 /home/<目录名>/shell-utils/；已有文件保留，不自动升级。
+# 代理默认需要可用；AFD_ALLOW_NO_PROXY=1 允许代理配置失败后继续（仍会尝试加载代理）。
+# 结果：创建/启动容器，写工作目录和 /root/.bashrc，最后进入容器交互 shell。
+# 不 clone 或编译 AFD 推理栈；--inside-container 是脚本内部入口。
+#
 #
 # =============================================================================
 # create_container.sh
@@ -585,6 +598,10 @@ _install_shell_utils()
             [[ -d "$root/$entry" ]] || continue
             cp -a -n -- "$root/$entry" "$target/" || return 1
         done
+        # 文档随工具部署，容器内也能从根目录阅读脚本索引。
+        if [[ -f "$root/README.md" ]]; then
+            cp -a -n -- "$root/README.md" "$target/" || return 1
+        fi
     fi
     # 后续解析器与代理实现均使用所选目录中的工具。
     RESOLVE_DIR="$target/scripts"

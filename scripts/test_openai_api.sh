@@ -1,4 +1,16 @@
 #!/usr/bin/env bash
+# 用途：对 OpenAI 兼容服务做 /v1/models 和 /v1/chat/completions 连通性冒烟测试。
+# 执行位置：能访问 Attention API 的环境，当前目录为仓库根目录。
+# 前提：Python 3、curl 和已就绪的服务；需鉴权时预先配置 OPENAI_API_KEY。
+# 使用示例：
+#   bash scripts/test_openai_api.sh 18000
+#   bash scripts/test_openai_api.sh 18000 DeepSeek-V4-Flash '你好，请用一句话介绍自己'
+#   HOST_IP=192.0.2.10 bash scripts/test_openai_api.sh 18000
+# 不传端口会交互询问；示例 IP 需替换，远端服务须确实监听可达地址。
+# 输出：模型、回复、finish_reason、usage；不会安装 SDK 或改配置。
+# 请求固定 max_tokens=512；仅返回推理内容时也可能 PASS，不代表最终回答完整或精度达标。
+# 不支持 --help，不是 AISBench 性能测试入口。
+#
 set -euo pipefail
 
 # OpenAI 兼容接口连通性测试，不是性能压测。

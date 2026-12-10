@@ -8,6 +8,15 @@
 #   bash afd_preflight.sh -c <container>
 # 默认进行有超时的 HTTPS / Git / CMake 下载探测。
 # 退出码：0 通过；2 扫描失败；3 参数错误。
+#
+# 使用示例补充（从仓库根目录执行）：
+#   bash scripts/afd_preflight.sh --no-net
+#   bash scripts/afd_preflight.sh --json runs/preflight.json --timeout 20
+#   bash scripts/afd_preflight.sh -c my-afd --no-net
+# 位置：容器内扫描当前环境；-c 则从宿主机通过 Docker 扫描容器默认环境。
+# 前提：Python 3、Git、curl、CMake；网络探测还需要下载站点可达。
+# 结果：终端检查项；--json 写报告，配合 -c 时报告路径位于容器内。
+# 单独运行不修复动态库、不安装包；--no-net 不等于完整联网检查通过。
 set -euo pipefail
 
 CONTAINER=""

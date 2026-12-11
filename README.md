@@ -10,6 +10,8 @@
 
 参见 [架构、加载方式与完整调用示例](docs/agent-skills.md)、[现有工具与 Gap 映射](docs/agent-capabilities.md)。[运行记录工具](scripts/agent_run.py) 只管理阶段证据、门禁和报告，不执行远程部署。当前脚本的 TLS、force 清理、资源隔离和流式评测限制均已明确记录，不会因加载 skill 而自动获得授权。
 
+执行中遇错先查[问题库](knowledge-base/README.md)：按阶段和报错关键词检索，核对适用条件后诊断、修复与复验。新问题按库内模板记录并更新索引；skill保持流程与验收，具体故障和历史修复集中维护。
+
 ## 目录与运行约定
 
 ```text
@@ -17,6 +19,7 @@ README.md   工具索引、常用流程、agent 调用说明
 .agents/skills/  七个通用 Agent skill 及共享执行契约
 scenarios/  按需选择的模型与部署场景配置
 patches/    固定来源/hash的依赖兼容补丁及许可
+knowledge-base/  问题索引、诊断、修复及验证记录，按需检索
 scripts/    容器、构建、服务、评测及 Agent 记录/校验工具
 docs/       专题指南与历史实验/交接说明
 datasets/   GSM8K 压缩包、校验清单和许可，精度测试需要保留

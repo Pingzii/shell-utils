@@ -16,7 +16,7 @@
 | 目标 prefill/decode、step/层区间、时钟来源 | 防止分析 capture/warmup 或混合窗口 |
 
 采集前让模型完成已知 warmup；HTTP 模式先确认服务就绪，再开启短窗口并发目标负载，停止后确认 flush。保留请求结果，正常请求应全部成功；故障调查则显式记录失败，不能将它写成稳态成功采集。可追加一条短请求观察尾段，但它不保证是纯 decode。
-AFD schedule 可能在服务就绪前已经耗尽，不能照抄 HTTP 的开始时序。先检查 trace 内容；不满足目标窗口才调整 schedule 重采。
+按所选采集接口核对schedule与负载窗口，先检查已有trace内容，再决定是否需要重采。
 解析检查同时要求 `kernel_details.csv` 和 `trace_view.json`。文件/数量通过后，还要核对各 rank 的真实身份、工作负载和窗口；不以目录数量代替这些检查。
 
 ## 从数据到分析
@@ -29,28 +29,9 @@ AFD schedule 可能在服务就绪前已经耗尽，不能照抄 HTTP 的开始�
 
 工具的 p50/p90 是**该组单 kernel 实例**的分布，不是每步/每层延迟。Markdown 展示前20个总时长组，完整字段和证据行在 JSON。输入必须是一份 rank/device 的表；若存在多个 Device ID，工具拒绝合并。CSV 没有设备列时，身份仍需 Agent 从采集映射核实。
 
-## AFD 的具体归因检查
+## 异常入口
 
-按场景选择适用问题；没有对应计算分支、优化或通信路径时不要求这些结构，事件名称和依赖以被测实现为准。
-
-| 问题 | 应读的证据 | 不足以得出结论的材料 |
-| --- | --- | --- |
-| gate/shared 前移是否缩短 FFN 链 | F 的 recv 完成→返回发送，以及 A 的 attention 完成→routing 发布、shared→接收完成；同 step/层分别测 | 两侧算子累计时长相减 |
-| shared 与远端 routed 是否重叠 | A/F 时钟对齐依据、依赖边、两段开始/结束，及完整层周期 | A 上 shared 排在 send/recv 中间；仅比较两段时长 |
-| 场景采用的量化传输是否减少成本 | 激活/scale 的实际 shape/dtype、有效载荷、A2E 时序、FFN 消费路径 | 从载荷比例直接推算通信耗时；没有独立 dequant 就断言转换成本为零 |
-| DBO 是否执行和产生重叠 | 场景配置的各 stage/通信组的实际调用、stage-local 输入输出、时间线，再做同构建 off/on | 启动 flag、graph capture 数量、通信组已创建 |
-| 某通信 kernel 为何变长 | 调用栈/实现、payload、peer 到达和前序依赖；核对 wait 字段定义 | 按 AllGather 名字归到 MoE，或把等待算子当纯拷贝 |
-
-同名 A2e 在 A 是发送、在 F 是接收；E2a 在 A 的观测可能包含远端计算、通信和同步等待。具体语义查被测构建。跨设备没有可靠对齐时，只报告本地链段变化，不能宣布哪一侧是关键路径。
-E2a 在 A 是等待/接收FFN返回，不是A→F发送；不能把它的累计占比直接叫作A→F拷贝占比。每步重复通信先核对层结构：每层一次往返可能是顺序依赖，次数多不证明固定小包开销主导，也不能据此建议跨层合并发送。
-Graph输入shape可能含padding或空行；从实际有效行数、stage/路由metadata核对真实token及发送范围，不能只按捕获shape推断每rank有效token数或线上字节。
-硬件 ratio 字段可支持算力/访存候选解释，但依赖 profiler/CANN 版本、采样和算子类型；不套固定阈值。长等待和失步可能正是异常目标，保留并单列，不自动剔除。
-
-## Step字段与采集schedule
-
-CSV带 `Step Id` 时可用 `summarize_profile.py --step STEP_ID`，精确选择本地标记。此模式只统计有该标记的kernel，未标记工作不计入；跨度不自动等于完整forward。缺字段时报错，不能继承另一侧的step编号。
-F侧没有step字段时，从自己的trace中找实际通信stream、层/请求/stage边界，选择经过核对的本地时间窗；保留边界证据和跨界kernel数量。缺少共同标记或可靠时钟对齐时，仅报告该窗口分布，不把F调用数除以A步数，不由尾部固定毫秒窗推导同一步关键路径。
-插件原生默认schedule与wrapper示例不是同一配置；以启动进程真正收到的角色环境为准，用wrapper的 `--print` 保存解析后的值。Graph桶数不等于runner步数；查看trace的step标签、初始化/capture区间和请求时间，确认实际active窗口覆盖目标负载。扩大active可能产生很大的启动trace，先核对窗口，不把固定skip/active当所有场景的通用值。
+具体通信判读、窗口缺失和解析问题按[问题库](../../../../knowledge-base/README.md)检索；核对适用范围后再选择诊断与复验，不在本参考累积历史案例。
 
 ## 输出与结束条件
 

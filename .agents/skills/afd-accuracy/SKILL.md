@@ -26,8 +26,7 @@ bash "$ACCURACY_RUNNER_SCRIPT" "${ACCURACY_RUNNER_ARGS[@]}" 2>&1 | tee "$RUN_DIR
 不达标将 status 写 failed、保留异常样本；未知样本量/输出截断/无阈值写 blocked，停止正式性能验收。不可把失败分数改标签绕过门禁。
 
 ## 异常与授权
-reasoning 截断先查 finish_reason 和预算，再决定是否同参数重测；不能将 nonempty 当正确，也不能以 reasoning 为理由忽略精度。
-对照需相同题目、prompt/few-shot、tokenizer、采样参数、输出上限，尽量逐题配对；跨版本结果只作整栈对照。少量重复或差值变号不能证明无精度损失或给出损失上界。
+遇错先查[问题库](../../../knowledge-base/README.md)，按公共契约保存证据、复验并回写。特性影响仍按同条件开关对照与逐题评分判断。
 模型/服务配置变更后新建 run，重新 P4/P5；保持模型计算、权重及评分规则一致。
 
 ## 输出与参考

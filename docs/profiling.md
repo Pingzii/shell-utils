@@ -140,7 +140,7 @@ python3 scripts/summarize_profile.py "$CANDIDATE_CSV" \
 | `summed_duration_share_percent` | 某组占完整 kernel 时长**之和**的比例；可能有多流重叠，不是墙钟占比 |
 | `comparison` | candidate / baseline − 1；p50 正值表示单实例更慢；count 也保留，缺失组及零基准的相对变化为 null，不补零 |
 
-Markdown 给出统计和待补分析项；完整组键、行号及对照在 JSON。它不自动匹配 step/层，不从算子名判断瓶颈，也不校准设备时钟。按[分析步骤与 AFD 判据](../.agents/skills/afd-profiling/references/analysis.md)核对时序、源代码和请求，再补完 Observed / Hypothesis / Unknown / Next measurement。
+Markdown给出统计和待补分析项；完整组键、行号及对照在JSON。它不自动匹配step/层，不从算子名判断瓶颈，也不校准设备时钟。按[分析步骤](../.agents/skills/afd-profiling/references/analysis.md)核对时序、源代码和请求，再补完Observed / Hypothesis / Unknown / Next measurement。采集/解析失败或判读异常时查[问题库P7索引](../knowledge-base/README.md)，具体通信语义与归因判据集中在[KB-012](../knowledge-base/KB-012-profile-interpretation.md)。
 工具会读入整份 kernel CSV，`--window` 不减少读取内存。优先采集短窗口；超大采集应在合适内存的主机处理。它不读入巨大的 timeline JSON。
 
 本次方法参考 awesome-mindie-skills 中实际链接的采集与分析 skill，固定版本及采用范围见[借鉴来源](../.agents/skills/afd-profiling/references/analysis.md#借鉴来源)。

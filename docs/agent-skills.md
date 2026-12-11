@@ -4,6 +4,7 @@
 
 体系为 **1个端到端主skill + 6个可独立使用的专业skill**。Agent按需读取说明，使用当前harness的终端/文件工具执行现有Shell Utils；不假设跨skill函数调用、常驻调度服务或SSH能力。
 通用层只描述方法、检查和证据。模型、启动脚本、架构特性、拓扑及负载由[场景配置](scenario-contract.md)提供；换模型选择相应场景，不改七个skill。历史模型文档仅在该场景明确引用时读取。
+故障案例独立放在[问题库](../knowledge-base/README.md)：正常执行按skill推进，遇错再检索索引、读取相关条目；新问题和验证结果继续回写问题库，不累积进skill。
 
 ```mermaid
 flowchart TD
@@ -33,11 +34,11 @@ flowchart TD
 | [afd-performance](../.agents/skills/afd-performance/SKILL.md) | 吞吐与时延 | 精度先通过、profiler-off、stream/token口径一致 |
 | [afd-profiling](../.agents/skills/afd-profiling/SKILL.md) | 瓶颈证据 | 按版本发现接口，核对窗口/时钟，区分观察与假设 |
 
-每个skill包含输入、前置、流程、真实命令、验收、失败处理、授权与输出。共享细节在 `afd-e2e/references/`，现有工具及缺口见[能力盘点](agent-capabilities.md)。
+每个skill包含输入、前置、流程、真实命令、验收、授权与输出，以及问题库查询入口。共享执行契约在 `afd-e2e/references/`；具体报错、适用版本、根因、处理与验证历史在 `knowledge-base/`，现有工具及缺口见[能力盘点](agent-capabilities.md)。
 
 ## 安装或加载
 
-克隆完整仓库，保留 scripts/docs/datasets/scenarios/patches/.agents/skills，不只复制SKILL.md。支持项目级 `.agents/skills` 的harness按其发现机制加载；否则提供仓库内SKILL.md的绝对路径，由Agent直接读取。
+克隆完整仓库，保留 scripts/docs/datasets/scenarios/patches/knowledge-base/.agents/skills，不只复制SKILL.md。支持项目级 `.agents/skills` 的harness按其发现机制加载；否则提供仓库内SKILL.md的绝对路径，由Agent直接读取。
 若环境支持 `$CODEX_HOME/skills`，可安装七个目录的符号链接；同名入口存在就停，不覆盖其他skill。下面只供选择执行，本次未改用户全局安装：
 
 ```bash
@@ -72,6 +73,8 @@ Agent执行闭环：
 6. 性能异常时按[Profiling指南](profiling.md)选择AFD schedule或原生vLLM HTTP控制，单独采集/解析；用`summarize_profile.py`对逐rank kernel表选窗、汇总和对照，再按[分析判据](../.agents/skills/afd-profiling/references/analysis.md)关联原始证据与候选解释，不污染P6。
 7. P8报告记录通过/失败/未请求、版本、干预、产物和剩余问题。
 
+任一阶段遇错时，按问题库执行“保存现场→检索→核对条件→诊断/修复→复验→更新条目”。根因未定也可记录investigating；仓库只读则保存本轮问题草稿。提交和发布按任务已有授权处理，具体维护规则与模板集中在问题库。
+
 空白配置模板见 [agent-skills.example.json](agent-skills.example.json)，具体参数按[场景契约](scenario-contract.md)填入；账本命令和JSON格式见[运行契约](../.agents/skills/afd-e2e/references/run-contract.md)。
 账本实际约束阶段依赖、精度、样本量、profiler污染、attempt和冻结配置；**不鉴别设备证据真实性，不授予操作权限**。
 
@@ -85,6 +88,6 @@ python3 -m unittest discover -s tests -p 'test_agent_run.py' -v
 python3 -m unittest discover -s tests -v
 ```
 
-静态检查核对七个frontmatter/UI、引用和已登记脚本参数；单测验证门禁与记录行为。这些不证明Agent已在真实harness完成部署。
+静态检查核对七个frontmatter/UI、问题索引、引用和已登记脚本参数；单测验证门禁与记录行为。这些不证明Agent已在真实harness完成部署。
 本次执行结果、原基线失败对照和验证边界见[本地验证记录](agent-skills-validation.md)。
 本次仅本地建设skill体系；没有连接116/125/126、创建/删除容器或启动AFD/NPU服务，也未修改已有部署脚本。实际设备、模型支持、精度和性能仍需按流程取证。

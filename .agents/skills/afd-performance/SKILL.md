@@ -13,7 +13,6 @@ P6 或独立 benchmark；输入本次部署 fingerprint、已通过 P5 的证据
 确认服务端两侧 profiler 全部关闭，不能只 unset 客户端环境。若必须重启已有服务，先取得停服授权；使用同构建和配置，另存进程身份。
 从[场景配置](../../../docs/scenario-contract.md)选择性能后端和参数；全局并发由客户端控制，不能乘以 DP 再当请求并发。记录每 DP 的 max-num-seqs 与全局并发各自的值。
 选择现有 `aisbench_run.sh` 时，核对其 `stream=False`、perf `ignore_eos=True`；以下命令仅属于该后端。场景提供其他 runner 时，读取其真实语法并保留同样的指标/证据约束。
-该后端在改写配置前实际加载synthetic配置，提前暴露评测依赖问题。若报 `pkg_resources`，核对MMEngine与setuptools组合，在专用环境采用兼容版本或升级依赖；runner只给出错误，不自动降级包。精度可运行不能证明性能后端依赖完整。
 ```bash
 cd "$SHELL_UTILS_ROOT"
 set -o pipefail
@@ -34,7 +33,7 @@ AISBENCH_WORK_DIR="$BENCH_DIR" bash scripts/aisbench_run.sh perf \
 P6 通过须 `profiling_enabled=false`、零失败、正吞吐和有效结果证据。写入 `metrics.total_token_throughput/failed_requests/streaming`，再 record P6。多点结果都保留，摘要说明均值/中位数口径，不混用两者。
 
 ## 异常、授权与输出
-perf 低于基线先查成功率、token 定义、负载、并发、版本/图命中与采样窗口，再触发 profiling；不能仅由吞吐推断 IO-bound 或算力瓶颈。
+遇错或结果异常先查[问题库](../../../knowledge-base/README.md)，按公共契约保存证据、复验并回写；需要机制证据时进入P7。
 新配置/服务版本需要新 run 和适用的精度证据。共享 AISBench 配置不能同时写；恢复自己备份前核对没有其他人后续修改。停服务、占设备或安装包遵守授权边界。
 报告含 workload、streaming、A/F TP/DP/EP/设备、gate/quant/DBO/图、版本、原始轮次、吞吐与时延定义、baseline 和百分比。
 [场景与后端配置](../../../docs/scenario-contract.md)。

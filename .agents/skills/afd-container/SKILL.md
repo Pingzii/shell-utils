@@ -45,10 +45,7 @@ npu-smi info
 再记录挂载、容器 ID/image digest、Python/CANN/编译器版本及探测 SOC。`/dev/shm` 预算按模型与宿主内存选择，不照抄脚本提示的 512g；只有明确授权才做 remount/工具链修改。不要盲目执行 C++ 目录软链接修复。
 
 ## 异常与处理
-- SSL/OpenSSL 错误：先看挂载、`LD_LIBRARY_PATH/LD_PRELOAD`，按 [排障](../afd-e2e/references/troubleshooting.md) 选择 `afd_ssl_fix.sh check/print`；apply 需授权，不覆盖宿主库。
-- bridge 代理不可达：宿主 loopback 不等于容器 loopback，核对路由与代理端点，禁止直接关闭 TLS。
-- 设备路径/SOC 不符、卡被占用、shm 不足：停在 P0/P1，不默认扩大资源或改别人的容器。
-- 容器已存在：检查 owner、挂载和运行配置，不能凭同名复用或删除重建。
+遇错先查[问题库](../../../knowledge-base/README.md)，按公共契约保存证据、复验并回写。资源或前置条件不符时停在P0/P1，不擅自扩大资源或修改其他容器。
 
 ## 验收与输出
 P0：资源已检查且配置完整；P1：容器内实际设备、SOC、Python SSL、CANN、编译器和 shm 均满足目标。

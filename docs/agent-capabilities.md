@@ -3,6 +3,8 @@
 盘点基线：`d6fec2d`（2026-12-10）。检查了 README、全部18个原有 scripts、docs 索引及相关专题、8个原有测试模块；没有原有 SKILL.md。命令实际语法优先于历史手册。
 以下是可复用工具及真实限制，不代表本次做过容器或 NPU 验证。
 
+遇错时使用独立的[问题库](../knowledge-base/README.md)检索报错、版本条件、诊断和复验方法。它是按需读取的文件索引，不是自动修复执行器；新的设备结果按模板更新，不加入skill故障清单。
+
 | 阶段 | 实际脚本 / 参数或调用方式 | 已有能力与输出 | 副作用 / 退出约定 / Gap | Skill |
 | --- | --- | --- | --- | --- |
 | P0/P1 | `scripts/create_container.sh IMAGE NAME host --no-enter` 或 `port HOST:CONTAINER...` | 部署工具、创建/启动容器、初始化后返回；有TTY时可选交互 | 固定8卡/privileged/2g shm、挂载宿主库；无安全 dry run/资源锁 | afd-container |

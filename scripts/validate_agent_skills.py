@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate skill packaging, references and declared real-script options; offline."""
+"""Validate skills, issue index, references and real-script options; offline."""
 
 import json
 from pathlib import Path
@@ -50,12 +50,36 @@ def validate(root):
                 raise ValueError("invalid UI prompt/description")
         except (ValueError, KeyError, TypeError, OSError, yaml.YAMLError) as exc:
             errors.append(name + ": " + str(exc))
-    documents = list(base.rglob("*.md")) + [
-        root / "docs/agent-skills.md",
-        root / "docs/agent-capabilities.md",
-        root / "docs/scenario-contract.md",
-        root / "docs/profiling.md",
-    ]
+    knowledge = root / "knowledge-base"
+    index = knowledge / "README.md"
+    if not index.is_file() or not (knowledge / "TEMPLATE.md").is_file():
+        errors.append("knowledge base needs its index and issue template")
+    else:
+        entries = list(knowledge.glob("KB-*.md"))
+        names = {p.name for p in entries}
+        indexed = re.findall(r"\]\((KB-[^)]+\.md)\)", index.read_text(encoding="utf-8"))
+        if not names or set(indexed) != names or len(indexed) != len(names):
+            errors.append("knowledge base entries must each appear once in the index")
+        ids = []
+        for entry in entries:
+            match = re.fullmatch(r"(KB-\d+)-[a-z0-9-]+\.md", entry.name)
+            if match is None:
+                errors.append("invalid knowledge base filename: " + entry.name)
+            else:
+                ids.append(match[1])
+        if len(ids) != len(set(ids)):
+            errors.append("knowledge base issue IDs must be unique")
+    documents = (
+        list(base.rglob("*.md"))
+        + list(knowledge.glob("*.md"))
+        + [
+            root / "README.md",
+            root / "docs/agent-skills.md",
+            root / "docs/agent-capabilities.md",
+            root / "docs/scenario-contract.md",
+            root / "docs/profiling.md",
+        ]
+    )
     for path in documents:
         text = path.read_text(encoding="utf-8")
         if any(ord(c) < 32 and c not in "\r\n\t" for c in text):
@@ -87,7 +111,7 @@ if __name__ == "__main__":
         print("\n".join(issues), file=sys.stderr)
         raise SystemExit(1)
     print(
-        "Seven skills: YAML/UI, local links, real script paths and declared options OK."
+        "Seven skills and knowledge base: YAML/UI, issue index, local links, real script paths and declared options OK."
     )
     print(
         "This is static validation, not hardware or autonomous-Agent execution evidence."

@@ -16,4 +16,4 @@ AISBENCH_WORK_DIR="$RUN_DIR/evidence/accuracy" bash scripts/aisbench_run.sh accu
 
 该 runner 可能安装包、改共享配置和 `.bashrc`，同一安装串行运行。它没有通用 `--dataset/--limit/--threshold/--few-shot` 参数；需要不同数据集、子集或模板时，按实际评测器版本提供专用入口。输出分数及实际评分样本数按本次版本解析，没有统一 summary parser。
 
-检查实际返回的 `finish_reason=length`、输出token数及评分器无法提取答案的数量，分别记录比例。“缺少 answer 标记”不等于发生长度截断，字符数也不是token预算。无实际停止原因时保留未知，不把猜测写成已确认的模型精度问题。
+保存实际停止原因、输出token数及评分器提取结果。输出异常按[问题库](../../../../knowledge-base/README.md)查找对应诊断条件。

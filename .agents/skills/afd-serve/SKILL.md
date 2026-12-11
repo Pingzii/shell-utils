@@ -31,11 +31,10 @@ bash "$ATTENTION_SERVE_SCRIPT" "${ATTENTION_SERVE_ARGS[@]}"
 python3 scripts/discover_vllm_model.py --host "$API_HOST" --port "$ATTN_PORT" --model "$SERVED_MODEL_NAME" --model-path "$MODEL_PATH"
 HOST_IP="$API_HOST" bash scripts/test_openai_api.sh "$ATTN_PORT" "$SERVED_MODEL_NAME" 'Compute 12 + 7. Reply with the answer.'
 ```
-`/v1/models` 必须列出指定模型；P4 还要求真实 chat 的最终 `message.content` 是非空字符串。当前 smoke 对 reasoning-only 也可能 PASS，需查看响应；只见推理或 length 截断时调整合理输出预算并用已安装客户端发请求，保留响应，不将 marker 当最终回答成功。此脚本没有 `--max-tokens` 参数。
+`/v1/models` 必须列出指定模型；P4还要求真实chat的最终 `message.content` 是非空字符串。保存原始响应、停止原因与输出token数，按实际响应验收。
 
 ## 异常、清理与输出
-端口 busy 不杀未知进程；握手停滞查两端版本、mode/gate/stage、地址和实际组；OOM 查权重/卡数、KV/上下文及场景声明的内存需求，保持模型计算与验收语义。
+遇错先查[问题库](../../../knowledge-base/README.md)，按公共契约保存证据、复验并回写。
 清理仅针对本次拥有的准确 PID/PGID，核实 start time 后优先 SIGINT/SIGTERM 并等待，保存退出码。已有服务无授权不停止；禁止按名 pkill。当前无通用受管清理脚本，超时需人工处理，不能宣称 strict cleanup 已实现。
-崩溃后重启前查 `npu-smi info` 的进程与HBM，对照本轮主进程/worker记录，确认自己的残留已经释放。对端退出后卡在connector关闭时保留两侧栈和日志，按本轮进程的信号处理契约温和退出；不能将残留占用直接判成模型装不下。
 保存 `logs/serve-F.log`、`logs/serve-A.log`、脱敏 API 响应和进程所有权记录。P3 写双端/connector 检查，P4 写模型列表及非空最终回答；两者不代表精度通过。
-[场景与命令契约](../../../docs/scenario-contract.md)、[常见故障](../afd-e2e/references/troubleshooting.md)。
+[场景与命令契约](../../../docs/scenario-contract.md)。

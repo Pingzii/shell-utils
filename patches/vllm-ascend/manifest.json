@@ -1,0 +1,10 @@
+{
+  "base_commit": "7dcdb690caf879a17ab07382880d5773f5202e20",
+  "patches": [
+    {
+      "file": "2b4c8960-sas-metadata.patch",
+      "sha256": "7c1bfb73960c0beabe813f921eeff2c7a878f08714a675cd2dc3755b41578b8f",
+      "upstream_commit": "2b4c8960cea4e68f7b021f4e2707d100e52e9ee7"
+    }
+  ]
+}

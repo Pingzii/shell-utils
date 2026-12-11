@@ -13,6 +13,7 @@ P6 或独立 benchmark；输入本次部署 fingerprint、已通过 P5 的证据
 确认服务端两侧 profiler 全部关闭，不能只 unset 客户端环境。若必须重启已有服务，先取得停服授权；使用同构建和配置，另存进程身份。
 从[场景配置](../../../docs/scenario-contract.md)选择性能后端和参数；全局并发由客户端控制，不能乘以 DP 再当请求并发。记录每 DP 的 max-num-seqs 与全局并发各自的值。
 选择现有 `aisbench_run.sh` 时，核对其 `stream=False`、perf `ignore_eos=True`；以下命令仅属于该后端。场景提供其他 runner 时，读取其真实语法并保留同样的指标/证据约束。
+该后端在改写配置前实际加载synthetic配置，提前暴露评测依赖问题。若报 `pkg_resources`，核对MMEngine与setuptools组合，在专用环境采用兼容版本或升级依赖；runner只给出错误，不自动降级包。精度可运行不能证明性能后端依赖完整。
 ```bash
 cd "$SHELL_UTILS_ROOT"
 set -o pipefail

@@ -107,7 +107,7 @@ touch compiler-ran
         functions = "\n".join(re.search(r"^" + name + r"\(\)\n\{.*?^\}", source, re.M | re.S).group(0) for name in ("need_build", "write_stamp"))
         code = functions + '''
 set -euo pipefail
-git() { printf '%s\\n' same-head; }
+git() { if [[ "$*" == *'diff --binary HEAD'* ]]; then printf '%s' "${FIXTURE_DIFF:-}"; else printf '%s\\n' same-head; fi; }
 FORCE=0
 SOC_VERSION=ascend950dt_9574
 need_build repo stamp || exit 10
@@ -119,12 +119,18 @@ SOC_VERSION=ascend950dt_9582
 need_build repo stamp || exit 13
 write_stamp repo stamp
 if need_build repo stamp; then exit 14; fi
+FIXTURE_DIFF=compatibility-patch
+need_build repo stamp || exit 16
+write_stamp repo stamp
+if need_build repo stamp; then exit 17; fi
 FORCE=1
 need_build repo stamp || exit 15
 '''
         result = self.bash(code)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual((self.work / "stamp").read_text(), "same-head\nsoc=ascend950dt_9582\n")
+        lines = (self.work / "stamp").read_text().splitlines()
+        self.assertEqual(lines[:2], ["same-head", "soc=ascend950dt_9582"])
+        self.assertRegex(lines[2], r"^diff=[0-9a-f]{64}$")
 
 
 if __name__ == "__main__":

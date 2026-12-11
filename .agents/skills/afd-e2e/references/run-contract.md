@@ -9,6 +9,7 @@
 | `.agents/skills/` | 七个通用 skill 及共享参考，指导执行与验收 |
 | `scripts/` | 实际 Shell/Python 工具；运行前读取目标脚本语法和副作用 |
 | `scenarios/` | 明确选择后加载的场景配置，提供模型与运行参数 |
+| `patches/` | 构建使用的固定来源兼容补丁、hash清单与许可 |
 | `docs/` | 工具说明、场景契约和专题资料；历史材料按场景选择 |
 | `datasets/` | 特定评测后端所需的数据、校验清单及许可 |
 | `tests/` | 本地回归检查，不替代设备验收 |
@@ -32,7 +33,7 @@ git rev-parse HEAD
 
 按[场景契约](../../../../docs/scenario-contract.md)从 `docs/agent-skills.example.json` 创建本次完整配置，填实际主机、容器 digest、完整源码 SHA、模型/checkpoint、启动脚本/参数、拓扑、全部开关、精度标准和负载。通用模板无预选模型、版本或运行参数；具体值只从本次场景取得。
 样例阈值是 null，必须由用户或已批准的验收配置确定；不能用历史数字补上。
-用新目录初始化（不覆盖任何已有 run）：
+可用新目录初始化，也可接收仅有 `logs/`、`evidence/` 的本轮预取证目录；已有账本或其他文件时拒绝初始化，不覆盖旧run：
 
 ```bash
 cd "$SHELL_UTILS_ROOT"
@@ -95,7 +96,7 @@ python3 scripts/agent_run.py --run "$RUN_DIR" report
 | P7 | checks.trace_available/analysis_completed，真实 trace 和分析证据 |
 
 准确率使用0–100 percent，差值用pp。`accuracy.comparison_feature` 非null时必须按[特性对照契约](../../afd-accuracy/references/feature-comparison.md)提供基线P5结果文件及单变量复核；账本读取分数，自动计算 `accuracy_delta_pp` 并写入报告。`baseline_percent` 可作为已知基线，`max_drop_pp` 仅在用户明确设置时增加回归门禁，未给容差就只报告差值。低于绝对下限不能写 passed；先记录 failed，性能门禁保持关闭。没有绝对阈值记录 blocked。正式性能非流式时 ttft_ms/tpot_ms/itl_ms 不得填成 token 到达延迟。
-上游未通过时禁止下游 record。已有下游通过不能回写上游结果；配置/版本/服务实质改变需新 run。修正同配置的失败后可以追加同阶段 attempt。状态锁冲突时先查 PID，不自动删除锁。
+上游未通过时，下游仅可记录 `blocked` 并保留阻塞证据，账本自动列出 `blocked_by`；不能记录passed或伪造已执行的failed。已有下游通过不能回写上游结果；配置/版本/服务实质改变需新 run，补丁集合改变也属于有效构建变化。保存首次失败与补丁后，在新run复核实际源码/构建；容器或其他未变前置可按契约reused，不必为记录而重建。修正同配置的失败后可以追加同阶段 attempt。状态锁冲突时先查 PID，不自动删除锁。
 `init/authorize/成功record` 返回 0；失败/blocked record、未完成 status/report 返回 2（report 文件仍产生）。这不是底层命令退出码的替代。
 
 ## 授权与记录

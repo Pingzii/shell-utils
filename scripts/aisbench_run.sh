@@ -19,7 +19,7 @@ set -euo pipefail
 # 统一精度 / 性能入口，自动发现服务模型：
 #   bash scripts/aisbench_run.sh accuracy
 #   bash scripts/aisbench_run.sh perf
-# accuracy: GSM8K，输出预算默认 2048，batch_size=128。
+# accuracy: GSM8K，输出预算默认2048，并发默认128，可用--concurrency或CONCURRENCY覆盖。
 # perf: synthetic_gen，默认输入16384 / 输出1024 / 请求128 / 并发128。
 # accuracy 使用 ignore_eos=False；perf 使用 ignore_eos=True，避免 EOS 提前结束。
 # 默认从当前服务自动发现端口、模型名和路径；显式端口仍可覆盖。
@@ -35,14 +35,14 @@ MAX_OUT_LEN="${MAX_OUT_LEN:-2048}"
 INPUT_LEN=16384
 OUTPUT_LEN=1024
 REQUEST_COUNT=128
-CONCURRENCY=128
+CONCURRENCY="${CONCURRENCY:-128}"
 PERF_OPTIONS=0
 PREPARE_ONLY=0
 PYTHON="${PYTHON:-python3}"
 BENCHMARK_DIR="${BENCHMARK_DIR:-$PWD/benchmark}"
 
 usage() {
-    echo "用法：bash $0 [accuracy|perf] [端口] [--host HOST] [--port PORT] [--model NAME] [--model-path DIR] [--max-out-len N] [--prepare-only]"
+    echo "用法：bash $0 [accuracy|perf] [端口] [--host HOST] [--port PORT] [--model NAME] [--model-path DIR] [--max-out-len N] [--concurrency N] [--prepare-only]"
     echo "端口默认自动发现；多个服务时再用 --port 选择。"
     echo "性能参数：--input-len N --output-len N --request-count N --concurrency N（默认16384/1024/128/128）"
     echo "兼容：bash $0 accuracy|perf 模型路径 模型名 端口 [输出长度]"
@@ -89,7 +89,7 @@ while [[ $# -gt 0 ]]; do
         --input-len) need_value "$@"; INPUT_LEN="$2"; PERF_OPTIONS=1; shift 2 ;;
         --output-len) need_value "$@"; OUTPUT_LEN="$2"; PERF_OPTIONS=1; shift 2 ;;
         --request-count) need_value "$@"; REQUEST_COUNT="$2"; PERF_OPTIONS=1; shift 2 ;;
-        --concurrency) need_value "$@"; CONCURRENCY="$2"; PERF_OPTIONS=1; shift 2 ;;
+        --concurrency) need_value "$@"; CONCURRENCY="$2"; shift 2 ;;
         --prepare-only) PREPARE_ONLY=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "[ERROR] 未知参数：$1" >&2; usage >&2; exit 2 ;;
@@ -103,7 +103,7 @@ if [[ -n "$HOST_PORT" ]]; then
     HOST_PORT=$((10#$HOST_PORT))
 fi
 if [[ "$MODE" == accuracy && "$PERF_OPTIONS" -eq 1 ]]; then
-    echo "[ERROR] --input-len / --output-len / --request-count / --concurrency 只用于 perf。" >&2
+    echo "[ERROR] --input-len / --output-len / --request-count 只用于 perf。" >&2
     exit 2
 fi
 if [[ "$MODE" == perf ]]; then
@@ -207,6 +207,12 @@ CONFIG_DIR="$PACKAGE_DIR/benchmark/configs/models/vllm_api"
 CONFIG_PATH="$CONFIG_DIR/vllm_api_general_chat.py"
 SYNTHETIC_CONFIG="$PACKAGE_DIR/datasets/synthetic/synthetic_config.py"
 SYNTHETIC_DATASET="$PACKAGE_DIR/benchmark/configs/datasets/synthetic/synthetic_gen.py"
+if [[ "$MODE" == perf ]] && ! "$PYTHON" -c 'from mmengine.config import Config; Config.fromfile(__import__("sys").argv[1])' "$SYNTHETIC_DATASET"; then
+    echo '[ERROR] AISBench synthetic config dependency check failed before modifying benchmark configs.' >&2
+    echo '[HINT] If the traceback names pkg_resources, this mmengine needs an older setuptools (e.g. setuptools<81) or a compatible mmengine update.' >&2
+    echo '[HINT] Repair the dedicated benchmark environment, then rerun; no packages were automatically downgraded.' >&2
+    exit 1
+fi
 if [[ ! -f "$CONFIG_PATH" ]]; then
     echo "[ERROR] 当前安装中未找到模型配置：$CONFIG_PATH" >&2
     exit 1

@@ -1,0 +1,55 @@
+diff --git a/vllm_ascend/attention/dsa_v1.py b/vllm_ascend/attention/dsa_v1.py
+--- a/vllm_ascend/attention/dsa_v1.py
++++ b/vllm_ascend/attention/dsa_v1.py
+@@ -41,6 +41,7 @@
+     AscendCommonAttentionMetadata,
+     KVCacheRuntimeShapes,
+     get_or_register_attention_buffer,
++    get_sparse_flash_mla_plan_buffer_size,
+     is_pcp_enabled,
+     maybe_save_kv_layer_to_connector,
+     notify_kv_cache_written,
+@@ -98,10 +99,7 @@
+     dspark_swa_indices_supported = None  # type: ignore
+ 
+ 
+-# The current SparseFlashMla and MixedQuant SAS ops use 2048 int32 elements;
+-# QLI and the legacy metadata op use 1024.
+ SAS_METADATA_BUFFER_SIZE = 1024
+-SPARSE_FLASH_MLA_METADATA_BUFFER_SIZE = 2048
+ QLI_METADATA_BUFFER_SIZE = 1024
+ 
+ 
+@@ -811,7 +809,7 @@ def __init__(
+         sas_plan = get_dsa_attn_kv_plan(vllm_config, self.compressor_ratio)
+         # Size the buffer for the metadata operator selected by the cache plan.
+         self.sas_metadata_buffer_size = (
+-            SPARSE_FLASH_MLA_METADATA_BUFFER_SIZE
++            get_sparse_flash_mla_plan_buffer_size(self.device)
+             if sas_plan.get_dsa_sparse_attn_metadata_op()
+             in (
+                 sparse_flash_mla_metadata,
+diff --git a/vllm_ascend/attention/utils.py b/vllm_ascend/attention/utils.py
+--- a/vllm_ascend/attention/utils.py
++++ b/vllm_ascend/attention/utils.py
+@@ -753,6 +753,20 @@ def round_up(val: int, align: int) -> int:
+     return -(val // -align) * align
+ 
+ 
++SPARSE_FLASH_MLA_PLAN_ENTRIES_PER_AIC = 9
++SPARSE_FLASH_MLA_PLAN_ENTRIES_PER_AIV = 8
++SPARSE_FLASH_MLA_PLAN_ALIGNMENT = 1024
++
++
++def get_sparse_flash_mla_plan_buffer_size(device: torch.device) -> int:
++    properties = torch.npu.get_device_properties(device)
++    entries = (
++        SPARSE_FLASH_MLA_PLAN_ENTRIES_PER_AIC * properties.cube_core_num
++        + SPARSE_FLASH_MLA_PLAN_ENTRIES_PER_AIV * properties.vector_core_num
++    )
++    return round_up(entries, SPARSE_FLASH_MLA_PLAN_ALIGNMENT)
++
++
+ def trans_rope_weight(weight, rope_dim):
+     if rope_dim == 0:
+         return weight.contiguous()

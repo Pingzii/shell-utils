@@ -9,7 +9,7 @@
     "afd-profiling"
   ],
   "commands": {
-    "create_container.sh": [],
+    "create_container.sh": ["--no-enter"],
     "proxy.sh": [],
     "resolve_proxy_ip.sh": [
       "--no-cache",
@@ -84,9 +84,14 @@
     ],
     "summarize_profile.py": [
       "--window",
+      "--step",
       "--baseline",
       "--baseline-window",
+      "--baseline-step",
       "--output"
+    ],
+    "apply_ascend_patches.py": [
+      "--manifest"
     ]
   }
 }

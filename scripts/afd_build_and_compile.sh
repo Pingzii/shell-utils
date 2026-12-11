@@ -483,7 +483,7 @@ echo
 echo "[env] git http.proxy:"
 git config --global \
     --get http.proxy \
-    2>/dev/null || true
+    2>/dev/null | sed -E 's#(https?://)[^@/]*@#\1***@#g' || true
 
 
 # =============================================================================
@@ -1056,6 +1056,10 @@ clone_vllm
 
 clone_vllm_ascend
 
+# Minimal, checksum-pinned upstream fix on the existing compatible stack.
+python3 "$BUILD_SCRIPT_DIR/apply_ascend_patches.py" "$ROOT/vllm-ascend" \
+    --manifest "$BUILD_SCRIPT_DIR/../patches/vllm-ascend/manifest.json"
+
 clone_afd_plugin
 
 
@@ -1147,10 +1151,13 @@ need_build()
     built_head="$(head -n 1 "$stamp")"
     local built_soc
     built_soc="$(sed -n 's/^soc=//p' "$stamp")"
+    local built_diff current_diff
+    built_diff="$(sed -n 's/^diff=//p' "$stamp")"
+    current_diff="$(git -C "$repo" diff --binary HEAD | sha256sum | cut -d ' ' -f 1)"
 
 
     # 芯片改变或旧 stamp 缺少 SOC 时必须重编，避免修正环境后仍跳过旧产物。
-    if [[ "$current_head" != "$built_head" || "$SOC_VERSION" != "$built_soc" ]]; then
+    if [[ "$current_head" != "$built_head" || "$SOC_VERSION" != "$built_soc" || "$current_diff" != "$built_diff" ]]; then
         return 0
     fi
 
@@ -1174,6 +1181,7 @@ write_stamp()
     {
         git -C "$repo" rev-parse HEAD
         printf 'soc=%s\n' "$SOC_VERSION"
+        printf 'diff=%s\n' "$(git -C "$repo" diff --binary HEAD | sha256sum | cut -d ' ' -f 1)"
     } > "$stamp"
 }
 
@@ -1712,13 +1720,13 @@ echo
 AFD_OP_ROOT="afd_plugin/_cann_ops_custom/vendors/afd-plugin"
 
 
-if [[ -f "$AFD_OP_ROOT/op_api/lib/libcust_opapi.so" ]]; then
+if [[ -f "$AFD_OP_ROOT/op_api/lib/libafd_cust_opapi.so" || -f "$AFD_OP_ROOT/op_api/lib/libcust_opapi.so" ]]; then
 
-    echo "[OK] libcust_opapi.so"
+    echo "[OK] custom-op API library (libafd_cust_opapi.so or legacy libcust_opapi.so)"
 
 else
 
-    echo "[WARN] libcust_opapi.so not found"
+    echo "[WARN] custom-op API library not found"
 
 fi
 

@@ -47,6 +47,18 @@ class ParseProfileTests(unittest.TestCase):
         self.assertTrue(result["complete"])
         analyse.assert_not_called()
 
+    def test_analysis_progress_marks_start_and_finish_without_polluting_summary(self):
+        messages = []
+        with patch.object(
+            parser, "analyse_trace", side_effect=lambda path: artifact(path)
+        ):
+            result = parser.process(self.root, progress=messages.append)
+        self.assertTrue(result["complete"])
+        self.assertEqual(sum(message.startswith("ANALYSE ") for message in messages), 4)
+        self.assertEqual(
+            sum(message.startswith("ANALYSED ") for message in messages), 4
+        )
+
     def test_missing_side_and_wrong_trace_count_fail_completeness(self):
         for trace in self.root.rglob("*_ascend_pt"):
             artifact(trace)

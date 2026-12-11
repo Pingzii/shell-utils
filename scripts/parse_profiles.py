@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
 
 
 def analyse_trace(path):
@@ -50,6 +51,7 @@ def process(
     pattern="*_ascend_pt",
     required=("ASCEND_PROFILER_OUTPUT/trace_view.json",),
     check_only=False,
+    progress=None,
 ):
     result = {
         "root": str(root),
@@ -85,6 +87,9 @@ def process(
                 f"expected {expected_traces} trace directories, found {len(traces)}"
             )
         for trace in traces:
+            started = time.monotonic()
+            if progress:
+                progress(f"CHECK {trace}")
             item = {"path": str(trace), "status": "failed"}
             group["traces"].append(item)
             if not trace.resolve().is_relative_to(root.resolve()):
@@ -92,11 +97,15 @@ def process(
                 continue
             if complete_artifacts(trace, required):
                 item["status"] = "already_ready"
+                if progress:
+                    progress(f"READY {trace}")
                 continue
             if check_only:
                 item["error"] = "required artifact missing or empty"
                 continue
             try:
+                if progress:
+                    progress(f"ANALYSE {trace}")
                 analyse_trace(trace)
                 if complete_artifacts(trace, required):
                     item["status"] = "analysed"
@@ -106,6 +115,10 @@ def process(
                     )
             except Exception as exc:
                 item["error"] = f"{type(exc).__name__}: {exc}"
+            if progress:
+                progress(
+                    f"{item['status'].upper()} {trace} elapsed={time.monotonic() - started:.1f}s"
+                )
     if not result["groups"]:
         result["errors"].append("no run/side directories found")
     result["complete"] = (
@@ -166,6 +179,7 @@ def main(argv=None):
             pattern=args.trace_dir_pattern,
             required=required,
             check_only=args.check_only,
+            progress=lambda message: print(message, file=sys.stderr, flush=True),
         )
         text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
         if args.summary:

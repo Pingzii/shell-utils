@@ -26,6 +26,7 @@ ALIASES = {
     "type": ("Type", "Op Type", "op_type"),
     "core": ("Accelerator Core", "Core Type", "Task Type"),
     "device": ("Device ID", "device_id"),
+    "step": ("Step Id", "step_id"),
 }
 KEY_FIELDS = ("name", "type", "core", "shape", "dtype")
 
@@ -136,8 +137,19 @@ def source_ranges(events):
     return ranges
 
 
-def summarize(path, window=None):
+def summarize(path, window=None, step=None):
     events, source = read_events(path)
+    file_count = len(events)
+    if step is not None:
+        if window is not None:
+            raise ValueError("choose a time window or a step, not both")
+        if source["columns"]["step"] is None:
+            raise ValueError(
+                "CSV has no Step Id; use a verified local time window, not an inferred peer step"
+            )
+        events = [event for event in events if event["step"] == str(step)]
+        if not events:
+            raise ValueError(f"step {step!r} has no tagged kernels")
     start, end = window or (
         min(e["start"] for e in events),
         max(e["end"] for e in events),
@@ -191,15 +203,28 @@ def summarize(path, window=None):
             f"{field} column is missing; grouping cannot distinguish that dimension"
             for field in ("shape", "dtype", "core")
             if source["columns"][field] is None
-        ],
+        ]
+        + (
+            [
+                "Step selection counts only explicitly tagged kernels; untagged work and other steps are excluded."
+            ]
+            if step is not None
+            else []
+        ),
         "window": {
             "start_us": start,
             "end_us": end,
             "span_us": end - start,
-            "selection": "explicit" if window is not None else "first_to_last_kernel",
+            "selection": "step_tagged_kernels"
+            if step is not None
+            else "explicit"
+            if window is not None
+            else "first_to_last_kernel",
+            "step_id": step,
         },
         "counts": {
-            "all_kernels": len(events),
+            "all_kernels": file_count,
+            "selected_kernels": len(events),
             "complete_kernels": len(complete),
             "boundary_crossing_kernels": sum(
                 e["start"] < start or e["end"] > end for e in visible
@@ -305,23 +330,37 @@ def markdown(report):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("kernel_csv", type=Path)
-    parser.add_argument("--window", type=float, nargs=2, metavar=("START_US", "END_US"))
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument(
+        "--window", type=float, nargs=2, metavar=("START_US", "END_US")
+    )
+    selection.add_argument(
+        "--step", help="Exact Step Id from this CSV; never inferred across ranks"
+    )
     parser.add_argument("--baseline", type=Path)
-    parser.add_argument(
+    baseline_selection = parser.add_mutually_exclusive_group()
+    baseline_selection.add_argument(
         "--baseline-window", type=float, nargs=2, metavar=("START_US", "END_US")
     )
+    baseline_selection.add_argument("--baseline-step")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
-    if args.baseline_window and not args.baseline:
-        parser.error("--baseline-window requires --baseline")
-    if args.baseline and bool(args.window) != bool(args.baseline_window):
-        parser.error("a windowed comparison needs both --window and --baseline-window")
+    if (
+        args.baseline_window is not None or args.baseline_step is not None
+    ) and not args.baseline:
+        parser.error("baseline selection requires --baseline")
+    if args.baseline and bool(args.window is not None or args.step is not None) != bool(
+        args.baseline_window is not None or args.baseline_step is not None
+    ):
+        parser.error("a selected comparison needs a window/step for both inputs")
     try:
         if args.output.exists():
             raise ValueError("output already exists; choose a new report directory")
-        candidate = summarize(args.kernel_csv, args.window)
+        candidate = summarize(args.kernel_csv, args.window, args.step)
         baseline = (
-            summarize(args.baseline, args.baseline_window) if args.baseline else None
+            summarize(args.baseline, args.baseline_window, args.baseline_step)
+            if args.baseline
+            else None
         )
         report = {
             "schema_version": 1,

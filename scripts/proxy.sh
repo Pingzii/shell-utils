@@ -126,7 +126,8 @@ _afd_proxy_snapshot()
     local name
     _afd_pv=()
     for name in http_proxy https_proxy HTTP_PROXY HTTPS_PROXY no_proxy NO_PROXY \
-                PIP_PROXY PIP_INDEX_URL PIP_TRUSTED_HOST GIT_SSL_NO_VERIFY CMAKE_TLS_VERIFY; do
+                PIP_PROXY PIP_INDEX_URL PIP_TRUSTED_HOST GIT_SSL_NO_VERIFY CMAKE_TLS_VERIFY \
+                GIT_CONFIG_COUNT AFD_PROXY_GIT_CONFIG_BASE ${!GIT_CONFIG_KEY_@} ${!GIT_CONFIG_VALUE_@}; do
         if [[ -n "${!name+x}" ]]; then
             _afd_pv["$name"]="set:${!name}"
         else
@@ -163,6 +164,7 @@ _afd_proxy_restore()
 {
     local name pair
     (( _afd_pv_saved )) || return 0
+    for name in ${!GIT_CONFIG_KEY_@} ${!GIT_CONFIG_VALUE_@}; do unset "$name"; done
     for name in "${!_afd_pv[@]}"; do
         pair="${_afd_pv[$name]}"
         case "$pair" in
@@ -203,6 +205,10 @@ _afd_proxy_setup()
     fi
     [[ "$insecure" == 0 || "$insecure" == 1 ]] || {
         echo '[ERROR] PROXY_INSECURE_SSL 只能是 0 或 1。' >&2
+        return 1
+    }
+    [[ "${AFD_PROXY_SAVE_CRED:-1}" == 0 || "${AFD_PROXY_SAVE_CRED:-1}" == 1 ]] || {
+        echo '[ERROR] AFD_PROXY_SAVE_CRED 只能是 0 或 1。' >&2
         return 1
     }
     port=$((10#$port))
@@ -275,8 +281,31 @@ _afd_proxy_setup()
     export PIP_PROXY="$http_proxy"
 
     # 仅修复全局作用域的重复项；不擅自修改系统级、仓库级或 include 文件。
-    git config --global --replace-all http.proxy "$http_proxy" || return 1
-    git config --global --replace-all https.proxy "$https_proxy" || return 1
+    # Runtime Git config overrides inherited file config without persisting auth.
+    local git_count="${GIT_CONFIG_COUNT:-0}" git_base key_var value_var key
+    [[ "$git_count" =~ ^[0-9]{1,4}$ ]] && (( 10#$git_count <= 4096 )) || return 1
+    git_count=$((10#$git_count))
+    git_base="${AFD_PROXY_GIT_CONFIG_BASE:-$git_count}"
+    [[ "$git_base" =~ ^[0-9]{1,4}$ ]] || return 1
+    git_base=$((10#$git_base))
+    key_var="GIT_CONFIG_KEY_${git_base}"
+    if (( git_base + 2 > git_count )) || [[ "${!key_var:-}" != http.proxy ]]; then
+        git_base="$git_count"
+        git_count=$((git_count + 2))
+    fi
+    for key in http.proxy https.proxy; do
+        key_var="GIT_CONFIG_KEY_${git_base}"
+        value_var="GIT_CONFIG_VALUE_${git_base}"
+        printf -v "$key_var" '%s' "$key"
+        printf -v "$value_var" '%s' "$http_proxy"
+        export "$key_var" "$value_var"
+        git_base=$((git_base + 1))
+    done
+    export AFD_PROXY_GIT_CONFIG_BASE="$((git_base - 2))" GIT_CONFIG_COUNT="$git_count"
+    if [[ "${AFD_PROXY_SAVE_CRED:-1}" == 1 ]]; then
+        git config --global --replace-all http.proxy "$http_proxy" || return 1
+        git config --global --replace-all https.proxy "$https_proxy" || return 1
+    fi
 
     # IPOP 是中间人代理：默认关闭校验（PROXY_INSECURE_SSL=1）。
     # cmake 的 libcurl 不吃 GIT_SSL_NO_VERIFY，必须单独给 CMAKE_TLS_VERIFY，
@@ -297,7 +326,7 @@ _afd_proxy_setup()
     echo "pip index: $PIP_INDEX_URL"
     echo "Git TLS verify: $([[ "$insecure" == 1 ]] && echo false || echo true)（CMAKE_TLS_VERIFY=$CMAKE_TLS_VERIFY）"
     echo '[INFO] 配置已写入，不代表代理链路可用；请先检查宿主机 IPOP。'
-    echo '[WARN] 认证信息保存在代理环境变量及 Git 全局配置中，请勿分享完整配置或调试日志。'
+    echo '[WARN] 代理环境含认证信息，请勿分享完整环境或调试日志。AFD_PROXY_SAVE_CRED=0 时新认证仅用于本次进程环境。'
 }
 
 _afd_proxy_rc=1

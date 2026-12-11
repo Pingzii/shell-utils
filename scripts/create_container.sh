@@ -11,7 +11,7 @@
 # 旧无 .git 目录会先整体备份；代理凭据/缓存迁移，脚本本地修改留在备份中供合并。
 # AFD_SHELL_UTILS_REPO 可覆盖 origin URL；默认使用 Pingzii/shell-utils 的 main。
 # 代理默认需要可用；AFD_ALLOW_NO_PROXY=1 允许代理配置失败后继续（仍会尝试加载代理）。
-# 结果：创建/启动容器，写工作目录和 /root/.bashrc，最后进入容器交互 shell。
+# 结果：创建/启动容器并初始化；--no-enter或无TTY时完成后返回，否则进入交互shell。
 # 所选目录下还会生成 afd_serve_A.sh、afd_serve_F.sh、aisbench_run.sh 三个可执行转发入口。
 # 容器内示例：cd /home/my_afd; bash afd_serve_F.sh（另开终端启动 A）。
 # 不 clone 或编译 AFD 推理栈；--inside-container 是脚本内部入口。
@@ -89,6 +89,20 @@
 # =============================================================================
 
 set -euo pipefail
+
+# --no-enter initializes the container and returns, including without a TTY.
+AFD_CONTAINER_NO_ENTER="${AFD_CONTAINER_NO_ENTER:-0}"
+_afd_args=()
+for _afd_arg in "$@"; do
+    if [[ "$_afd_arg" == --no-enter ]]; then
+        AFD_CONTAINER_NO_ENTER=1
+    else
+        _afd_args+=("$_afd_arg")
+    fi
+done
+set -- "${_afd_args[@]}"
+export AFD_CONTAINER_NO_ENTER
+unset _afd_arg _afd_args
 
 # 启动时先展示目录选择方式。
 printf '%s\n' \
@@ -270,9 +284,7 @@ if [[ "${1:-}" == "--inside-container" ]]; then
     # 直接复用 proxy.sh 解析好的 $http_proxy：地址、端口（隧道可能是 18080）、
     # URL 编码都只有一份来源，也不会把口令写死在本脚本里。
     if [[ -n "${http_proxy:-}" ]]; then
-        git config --global --replace-all http.proxy "$http_proxy"
-        git config --global --replace-all https.proxy "${https_proxy:-$http_proxy}"
-        echo "[INFO] git proxy ← \$http_proxy（${AFD_PROXY_ENDPOINT:-unknown}）"
+        echo "[INFO] Git proxy policy is owned by proxy.sh（${AFD_PROXY_ENDPOINT:-unknown}）"
     else
         echo "[WARN] 没有 http_proxy，跳过 git 代理配置。" >&2
     fi
@@ -456,6 +468,10 @@ EOF
     # 9. 进入交互式 bash
     # =========================================================================
 
+    if [[ "$AFD_CONTAINER_NO_ENTER" == 1 || ! -t 0 || ! -t 1 ]]; then
+        echo '[DONE] Container initialized; no interactive shell was requested.'
+        exit 0
+    fi
     exec bash -i
 
 fi
@@ -477,7 +493,7 @@ usage() {
     echo "Usage:"
     echo
     echo "  Host network:"
-    echo "    bash $0 <IMAGE> <CONTAINER_NAME> host"
+    echo "    bash $0 <IMAGE> <CONTAINER_NAME> host [--no-enter]"
     echo
     echo "  Port mapping with bridge network:"
     echo "    bash $0 <IMAGE> <CONTAINER_NAME> port <HOST_PORT:CONTAINER_PORT> [...]"
@@ -896,14 +912,14 @@ fi
 # `docker inspect` 看不到；docker run --env 会写进容器的 Env，等于落盘。
 #
 DOCKER_PROXY_ENV=()
-for _afd_v in PROXY_IP PROXY_PORT PROXY_USER PROXY_INSECURE_SSL PROXY_CRED_FILE AFD_PROXY_IMPL; do
+for _afd_v in PROXY_IP PROXY_PORT PROXY_USER PROXY_INSECURE_SSL PROXY_CRED_FILE AFD_PROXY_IMPL AFD_PROXY_SAVE_CRED AFD_CONTAINER_NO_ENTER; do
     if [[ -n "${!_afd_v:-}" ]]; then
         DOCKER_PROXY_ENV+=(--env "${_afd_v}=${!_afd_v}")
     fi
 done
 DOCKER_EXEC_ENV=()
 if [[ -n "${PROXY_PASSWORD:-}" ]]; then
-    DOCKER_EXEC_ENV+=(--env "PROXY_PASSWORD=${PROXY_PASSWORD}")
+    DOCKER_EXEC_ENV+=(--env PROXY_PASSWORD)
 fi
 unset _afd_v
 
@@ -1197,9 +1213,17 @@ echo
 # 只在真有终端时才给 docker exec 加 -t：ssh 里直接跑（没有 TTY）加 -t 会报
 # "the input device is not a TTY"，把建好的容器判成失败。
 DOCKER_EXEC_TTY=()
-if [[ -t 0 && -t 1 ]]; then
+if [[ "$AFD_CONTAINER_NO_ENTER" == 0 && -t 0 && -t 1 ]]; then
     DOCKER_EXEC_TTY+=(-t)
 fi
+
+# Secrets are forwarded only to this exec, by variable name, never Docker's
+# persistent Config.Env or literal command arguments.
+for _afd_v in http_proxy https_proxy HTTP_PROXY HTTPS_PROXY no_proxy NO_PROXY PIP_PROXY \
+    GIT_CONFIG_COUNT AFD_PROXY_GIT_CONFIG_BASE ${!GIT_CONFIG_KEY_@} ${!GIT_CONFIG_VALUE_@}; do
+    if [[ -n "${!_afd_v:-}" ]]; then DOCKER_EXEC_ENV+=(--env "$_afd_v"); fi
+done
+unset _afd_v
 
 exec docker exec \
     --user root \

@@ -108,6 +108,26 @@ class ProfileSummaryTests(unittest.TestCase):
         )
         self.assertEqual(len(result["operators"]), 4)
 
+    def test_step_selection_uses_local_tags_and_rejects_missing_step_ids(self):
+        path = self.csv(
+            [
+                self.event(start=0, duration=10) + ["197"],
+                self.event(start=20, duration=5) + ["198"],
+                self.event(start=3, duration=2) + [""],
+            ],
+            headers=HEADERS + ["Step Id"],
+        )
+        selected = summary.summarize(path, step="197")
+        self.assertEqual(selected["counts"]["complete_kernels"], 1)
+        self.assertEqual(selected["window"]["span_us"], 10)
+        self.assertEqual(selected["window"]["step_id"], "197")
+        self.assertIn("untagged", selected["limitations"][-1])
+        missing = self.csv([self.event()], name="ffn.csv")
+        with self.assertRaisesRegex(ValueError, "no Step Id"):
+            summary.summarize(missing, step="197")
+        with self.assertRaisesRegex(ValueError, "no tagged kernels"):
+            summary.summarize(path, step="999")
+
     def test_raw_source_locations_survive_bom_blank_and_multiline_csv_rows(self):
         path = self.csv([[], self.event(name="first\nsecond"), self.event()])
         result = summary.summarize(path)

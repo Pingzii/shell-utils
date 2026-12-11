@@ -15,7 +15,7 @@
 
 - `afd_preflight.sh` 无论是否 `--no-net` 都 export `GIT_SSL_NO_VERIFY=1`、`CMAKE_TLS_VERIFY=0`，影响其子进程；没有安全模式开关。build 同样强制关闭，设置外部 env 无法覆盖其内部赋值。无明确例外授权时不要调用，使用只读手工检查并报告阻塞。
 - `afd_build_and_compile.sh --preflight-only` 仍可能 apply SSL repair；完整 build 可安装包、重写环境或删除源码。
-- `proxy.sh`、`fetch_whl.sh` 的 TLS 默认不安全；支持时显式 `PROXY_INSECURE_SSL=0`。代理脚本还会改用户 Git/pip 配置；设置 `AFD_PROXY_SAVE_CRED=0` 不保存新交互凭据。不要回显既有凭据。
+- `proxy.sh`、`fetch_whl.sh` 的 TLS 默认不安全；支持时显式 `PROXY_INSECURE_SSL=0`。代理脚本还会改用户 Git/pip 配置；`AFD_PROXY_SAVE_CRED=0` 将新认证保留在runtime环境，不写凭据文件或Git全局代理URL，但不会清除既有凭据，也不阻止TLS/pip设置变化。不要回显既有凭据。
 - `create_container.sh` 会配置工作目录、用户环境和代理，进入交互 shell；不是无副作用的“创建命令预览”。
 - `aisbench_run.sh --prepare-only` 仍访问服务、可能装包、写 `.bashrc` 和共享模型配置；不是 dry run。同一 AISBench 安装串行运行，保留并核对备份再恢复。
 - `deploy_green_zone_agent.sh` 可安装 Agent、写 Key 和 hosts；不是部署 AFD 推理栈的必要步骤，本体系不自动调用。

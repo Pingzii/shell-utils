@@ -5,9 +5,7 @@
 # 会启动本地模拟进程/服务或写临时目录；结果不代表 Ascend 实机验证通过。
 """Service discovery and unified accuracy / synthetic performance regressions."""
 import ast
-import contextlib
 import importlib.util
-import io
 import json
 import os
 from pathlib import Path
@@ -342,6 +340,13 @@ class BenchmarkIntegrationTests(unittest.TestCase):
         self.stub = self.work / "stub"
         self.stub.mkdir()
         (self.stub / "pip.py").write_text('import os\nprint(os.environ["GSM_TEST_PIP_SHOW"])\n', encoding="utf-8")
+        # Exercise dependency probing without a real AISBench/MMEngine install.
+        (self.stub / "mmengine").mkdir()
+        (self.stub / "mmengine/__init__.py").write_text("", encoding="utf-8")
+        (self.stub / "mmengine/config.py").write_text(
+            "import os\nclass Config:\n @staticmethod\n def fromfile(path):\n"
+            "  if os.environ.get('AIS_TEST_MISSING_PKG'): raise ModuleNotFoundError(\"No module named 'pkg_resources'\")\n"
+            "  return {}\n", encoding="utf-8")
         self.bin = self.work / "bin"
         self.bin.mkdir()
         (self.bin / "ais_bench").write_text('#!/usr/bin/env bash\nprintf "BENCH_ARGS=%s\\n" "$*"\n', encoding="utf-8")
@@ -426,6 +431,18 @@ class BenchmarkIntegrationTests(unittest.TestCase):
         self.assertIn("--datasets synthetic_gen", result.stdout)
         generation = values(self.config.read_text(encoding="utf-8"))["generation_kwargs"]
         self.assertTrue(ast.literal_eval(next(item.value for item in generation.keywords if item.arg == "ignore_eos")))
+
+    def test_accuracy_accepts_an_explicit_concurrency(self):
+        result = self.run_benchmark(["accuracy", self.port, "--concurrency", "7", "--prepare-only"])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(ast.literal_eval(values(self.config.read_text(encoding="utf-8"))["batch_size"]), 7)
+
+    def test_perf_dependency_failure_precedes_model_config_changes(self):
+        with mock.patch.dict(os.environ, AIS_TEST_MISSING_PKG="1"):
+            result = self.run_benchmark(["perf", self.port, "--prepare-only"])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("pkg_resources", result.stderr)
+        self.assertEqual(self.config.read_text(encoding="utf-8"), TEMPLATE)
 
     def test_invalid_cli_arguments_stop_before_configuration_changes(self):
         for args in (["accuracy", "--port", "0"], ["accuracy", "--model"], ["accuracy", "--max-out-len", "0"]):

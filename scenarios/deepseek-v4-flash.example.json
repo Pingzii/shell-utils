@@ -9,7 +9,8 @@
   "container": {"name": null, "image_digest": null, "reuse": false},
   "source": {
     "shell_utils_commit": null, "vllm_commit": null,
-    "vllm_ascend_commit": null, "afd_plugin_commit": null
+    "vllm_ascend_commit": null, "afd_plugin_commit": null,
+    "vllm_ascend_patch_manifest": "patches/vllm-ascend/manifest.json"
   },
   "deployment": {
     "model_path": null, "checkpoint_revision": null,

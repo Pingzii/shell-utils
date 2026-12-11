@@ -282,9 +282,23 @@ def initialize(root, config):
     if goal not in GOALS or type(config.get("profiling_requested", False)) is not bool:
         raise ValueError("invalid goal or profiling_requested")
     end = max(GOALS[goal], 7 if config.get("profiling_requested") else 0)
-    root.mkdir(parents=True, exist_ok=False)
+    root.mkdir(parents=True, exist_ok=True)
+    with locked(root):
+        for entry in root.iterdir():
+            if entry.name == ".ledger.lock":
+                continue
+            if (
+                entry.name not in ("logs", "evidence")
+                or not entry.is_dir()
+                or entry.is_symlink()
+            ):
+                raise FileExistsError("run already contains state or unrelated files")
+        _initialize_files(root, config, end)
+
+
+def _initialize_files(root, config, end):
     for directory in ("logs", "evidence", "results"):
-        (root / directory).mkdir()
+        (root / directory).mkdir(exist_ok=True)
     state = {
         "schema_version": 1,
         "run_id": root.name,
@@ -321,7 +335,13 @@ def record(root, phase, result):
     if phase not in state["required"]:
         raise ValueError("phase is outside this run's goal")
     index = state["required"].index(phase)
-    if any(state["phases"][p]["status"] != "passed" for p in state["required"][:index]):
+    status = result.get("status")
+    if status not in ("passed", "failed", "blocked"):
+        raise ValueError("status must be passed, failed or blocked")
+    blocked_by = [
+        p for p in state["required"][:index] if state["phases"][p]["status"] != "passed"
+    ]
+    if blocked_by and status != "blocked":
         raise ValueError("upstream gate is not passed")
     if any(
         state["phases"][p]["status"] == "passed" for p in state["required"][index + 1 :]
@@ -329,9 +349,6 @@ def record(root, phase, result):
         raise ValueError(
             "later gates already passed: start a new run for changed upstream evidence"
         )
-    status = result.get("status")
-    if status not in ("passed", "failed", "blocked"):
-        raise ValueError("status must be passed, failed or blocked")
     evidence_files(root, result.get("evidence"))
     if phase == "P5":
         result = with_accuracy_comparison(root, result, config.get("accuracy", {}))
@@ -342,8 +359,12 @@ def record(root, phase, result):
     if (root / name).exists():
         raise ValueError("attempt artifact exists; do not overwrite it")
     result = dict(result, recorded_at=now(), config_sha256=state["config_sha256"])
+    if blocked_by:
+        result["blocked_by"] = blocked_by
     write_json(root / name, result)
     state["phases"][phase] = {"status": status, "attempts": attempts, "result": name}
+    if blocked_by:
+        state["phases"][phase]["blocked_by"] = blocked_by
     metrics = load(root / "metrics.json")
     metrics[phase] = result.get("metrics", {})
     environment = load(root / "environment.json")

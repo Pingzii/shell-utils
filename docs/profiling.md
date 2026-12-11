@@ -100,6 +100,7 @@ python3 scripts/parse_profiles.py /absolute/path/to/vllm_profile --layout traces
 `--layout runs` 是默认的多 run 结构，`run` 是单 run 的侧目录，`traces` 为平铺/单个 raw trace 根目录。只有 A 侧时显式 `--sides attn`；不要把缺 F 当完整双端采集。
 没有目录、没有 trace、缺侧、数量不符、analyse 异常、返回后产物缺失/为空均返回非零；summary 已存在时拒绝覆盖。
 `analysed` 只统计产物检查通过的目录；`already_ready` 表示此前已有满足要求的非空文件。
+解析进度输出到stderr，每个trace报告CHECK/ANALYSE/完成及耗时；stdout仍为最终JSON。长任务使用持久会话并保留日志，连接超时后先确认原解析进程是否仍在运行，再决定重试。
 
 数量检查**不证明 rank 唯一性**：仍须核对目录内 profiler 元信息、PID/设备/rank 和进程映射。文件检查不验证 timeline 的语义或采样窗口；目录数量达到期望也不能单独证明各rank覆盖完整，更不能将“解析完成”当作根因已确定。
 
@@ -113,6 +114,10 @@ P7 保留原始trace、CSV、summary、采集配置、窗口、设备映射及�
 python3 scripts/summarize_profile.py "$KERNEL_CSV" \
   --window "$START_US" "$END_US" --output "$RUN_DIR/evidence/attn-rank0"
 
+# 仅当该CSV确实带Step Id时使用；不会从其他rank推断
+python3 scripts/summarize_profile.py "$KERNEL_CSV" \
+  --step "$STEP_ID" --output "$RUN_DIR/evidence/attn-step"
+
 python3 scripts/summarize_profile.py "$CANDIDATE_CSV" \
   --window "$CANDIDATE_START_US" "$CANDIDATE_END_US" \
   --baseline "$BASELINE_CSV" --baseline-window "$BASELINE_START_US" "$BASELINE_END_US" \
@@ -120,6 +125,7 @@ python3 scripts/summarize_profile.py "$CANDIDATE_CSV" \
 ```
 
 `--output` 必须是新目录，生成 `summary.json` 与 `analysis.md`；输入原文件不变。对 A/F 各 rank 分别执行，不能将未对齐的多个设备 CSV 拼成一个表。
+`--step` 与 `--window` 互斥；对照侧可分别用 `--baseline-step` 或 `--baseline-window`，显式选窗时两组都要选择范围。Step模式仅包含对应标记的kernel，未标记工作排除在coverage之外。F侧没有该列时使用有本地trace边界证据的时间窗，缺字段不会自动退回整表或借用A侧编号。
 未指定窗口时覆盖第一条 kernel 开始到最后一条结束，适合先盘点；**不自动代表纯 decode 或一个完整 forward**。窗口化对照要求两组分别指定窗口，因为绝对时间戳不同。两组均不选窗也可比较全表，但必须核实负载组成。
 
 支持 UTF-8（含 BOM）CSV，必需列为 `Name`/`Kernel Name`、`Start Time(us)`、`Duration(us)`、`Stream ID`，支持空格/大小写变体和 `start_us/duration_us/stream_id`。可选 `Type`、`Accelerator Core`/`Core Type`/`Task Type`、`Input Shapes`、`Input Data Types`、`Device ID`。不猜其他时间单位；聚合算子表、空表、无效数字和多设备混合表明确报错。

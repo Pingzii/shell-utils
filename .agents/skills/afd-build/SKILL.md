@@ -11,7 +11,7 @@ description: "Build or verify an AFD vLLM Ascend stack using existing scripts, a
 
 ## 决策与执行
 1. 读取 `scripts/afd_build_and_compile.sh` 当前版本配置、clone/删除、preflight 和验收段。它写死 vLLM/vLLM-Ascend pin 与插件分支，**不接受任意 ref/SHA 环境覆盖**。用户版本不同就先提出经过审核的脚本配置修改或人工 pinned build；禁止虚构 `--commit` 等参数。
-2. 实际版本/加载路径/依赖与容器身份都一致才考虑复用。stamp 仅记录 HEAD/SOC，不能证明新容器已安装包，不能据 stamp alone 跳过安装。
+2. 实际版本/加载路径/依赖与容器身份都一致才考虑复用。当前构建在固定源码基线上应用有来源/hash的兼容补丁，并将受跟踪的diff指纹纳入stamp；记录实际HEAD、补丁清单和dirty diff。stamp不能证明新容器已安装包，不能据此单独跳过安装。已包含修复的后续源码按Git祖先关系识别，不以提交日期或SHA大小判断兼容。
 3. 当前 preflight 和 build 即使 `--no-net`/`--preflight-only` 也会设置 `GIT_SSL_NO_VERIFY=1`、`CMAKE_TLS_VERIFY=0`；build 的 preflight 还可能自动 apply SSL 隔离修复。**没有覆盖这些具体副作用的授权，不执行它们**，先做手工只读诊断并报告 TLS 开关 Gap。
 ```bash
 cd "$SHELL_UTILS_ROOT"
@@ -47,7 +47,7 @@ ensure_afd_ascend_ops_loaded()
 print('AFD_OPS_OK')
 PY
 ```
-该 marker 不是全部验收：build 对缺少 kernel/库只 WARN，不保证非零退出。逐一核对 `$AFD_ROOT/afd-plugin/afd_plugin/_cann_ops_custom/vendors/afd-plugin` 下 `op_api/lib/libcust_opapi.so`、实际 SOC 对应的 a2e/e2a kernel，以及目标版本 API 的实际加载/签名；文件存在不等于加载成功。
+该 marker 不是全部验收：build 对缺少 kernel/库只 WARN，不保证非零退出。逐一核对 `$AFD_ROOT/afd-plugin/afd_plugin/_cann_ops_custom/vendors/afd-plugin` 下实际API库（当前 `op_api/lib/libafd_cust_opapi.so`，旧构建可能为 `libcust_opapi.so`）、实际 SOC 对应的 a2e/e2a kernel，以及目标版本 API 的实际加载/签名；文件存在不等于加载成功。
 场景要求的传输 dtype/mode 还须核对构建的实际能力，schema 参数探针不能单独证明能力。若该版本 loader 路径已变，查该版本源码，不伪造替代函数。
 P2 结果要求 marker、imports、required_ops、required_libraries 全部实际通过。失败保留完整脱敏日志和首次错误，不写成功 stamp/记录。
 

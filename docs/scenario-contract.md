@@ -16,6 +16,7 @@
 | --- | --- |
 | `scenario` | 本次场景名及其来源文件；来源路径由 Agent 解析并核对 |
 | `source` | 框架/插件的实际源码 SHA；版本选择不写入通用 skill |
+| `source.vllm_ascend_patch_manifest` | 可选的兼容补丁清单；记录清单/补丁hash和实际dirty diff，仅有HEAD不足以识别补丁后的构建 |
 | `deployment.model_path/checkpoint_revision/served_model_name` | 权重、修订、服务名称；启动前核对实际架构 |
 | `deployment.ffn_serve_script/attention_serve_script` | 已审核 Bash 启动脚本路径；相对路径以完整 shell-utils 仓库为基准，外部路径记录实际来源 |
 | `deployment.ffn_serve_args/attention_serve_args` | 原样传递的参数数组；只包含所选脚本真正支持的参数 |

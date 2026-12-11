@@ -16,6 +16,7 @@
 README.md   工具索引、常用流程、agent 调用说明
 .agents/skills/  七个通用 Agent skill 及共享执行契约
 scenarios/  按需选择的模型与部署场景配置
+patches/    固定来源/hash的依赖兼容补丁及许可
 scripts/    容器、构建、服务、评测及 Agent 记录/校验工具
 docs/       专题指南与历史实验/交接说明
 datasets/   GSM8K 压缩包、校验清单和许可，精度测试需要保留
@@ -35,7 +36,7 @@ tests/      不依赖真实 NPU 的回归测试
 
 | 脚本 | 主要用途 | 运行位置 / 方式 | 会产生的变化 |
 | --- | --- | --- | --- |
-| [create_container.sh](scripts/create_container.sh) | 创建或启动 Ascend Docker 容器，部署工具，初始化 shell | 宿主机 / `bash` | 容器、共享工作目录、代理配置及容器 `/root/.bashrc`；最后进入交互 shell |
+| [create_container.sh](scripts/create_container.sh) | 创建或启动 Ascend Docker 容器，部署工具，初始化 shell | 宿主机 / `bash` | `--no-enter`或无TTY时初始化后返回；有TTY可进入shell |
 | [proxy.sh](scripts/proxy.sh) | 解析代理，配置 Shell、Git、pip 和 CMake | 宿主机或容器 / `source` | 代理环境变量、用户 pip 与全局 Git 配置；交互凭据默认可保存 |
 | [resolve_proxy_ip.sh](scripts/resolve_proxy_ip.sh) | 发现并探测代理，返回完整 `HOST:PORT` | 代理可达环境 / `bash` | 默认读写地址缓存；`--no-cache` 可关闭缓存 |
 | [detect_soc.sh](scripts/detect_soc.sh) | 从实际 NPU 探测并导出 `SOC_VERSION` | NPU 可见的容器 / `source` | 当前 shell 的 SOC 环境变量，不写配置文件 |

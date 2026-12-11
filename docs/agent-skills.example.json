@@ -8,6 +8,7 @@
     "shell_utils_commit": null,
     "vllm_commit": null,
     "vllm_ascend_commit": null,
+    "vllm_ascend_patch_manifest": null,
     "afd_plugin_commit": null
   },
   "deployment": {

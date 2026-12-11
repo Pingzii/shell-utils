@@ -26,11 +26,12 @@ ss -ltn
 ```bash
 # 先设置保留 TLS 的代理策略；凭据只走已有隐藏输入/环境，不写命令日志。
 export PROXY_INSECURE_SSL=0 AFD_PROXY_SAVE_CRED=0
-AFD_HOME_NAME="$WORKSPACE_NAME" bash scripts/create_container.sh "$IMAGE" "$CONTAINER" host
+AFD_HOME_NAME="$WORKSPACE_NAME" bash scripts/create_container.sh "$IMAGE" "$CONTAINER" host --no-enter
 # bridge 形式（同样会交互进入容器；逐项确认服务确实监听可映射地址）：
 # AFD_HOME_NAME="$WORKSPACE_NAME" bash scripts/create_container.sh "$IMAGE" "$CONTAINER" port 2222:22 18000:18000
 ```
-它会创建/启动已有同名容器、部署工具、配置用户 pip/Git 和 `.bashrc`，最终进入交互 shell。使用 harness 的交互终端能力；无交互能力时记录阻塞，不假设该命令返回后容器已初始化。不得调用内部 `--inside-container` 绕过前置条件。
+它会创建/启动已有同名容器、部署工具、配置用户 pip/Git 和 `.bashrc`。`--no-enter` 在初始化完成后返回；无TTY时也返回，交互使用可省略该参数。返回后核对容器状态及初始化产物，不以固定timeout代替验收。不得调用内部 `--inside-container` 绕过前置条件。
+代理仅有宿主环境时，脚本将本次认证环境传入初始化的docker exec；`AFD_PROXY_SAVE_CRED=0` 不写入新Git代理凭据或Docker持久环境。后续独立docker exec仍须按需传入环境，不能假定自动继承宿主或首次初始化会话。
 
 容器内，同一 shell：
 ```bash

@@ -240,6 +240,35 @@ class AgentRunTests(unittest.TestCase):
             ledger.initialize(self.root, self.config)
         self.assertTrue((self.root / "config.json").is_file())
 
+    def test_initialization_adopts_only_precollected_logs_and_evidence(self):
+        root = self.root.parent / "staged"
+        (root / "evidence").mkdir(parents=True)
+        (root / "logs").mkdir()
+        (root / "evidence/p0.txt").write_text("preserve", encoding="utf-8")
+        ledger.initialize(root, self.config)
+        self.assertEqual((root / "evidence/p0.txt").read_text(), "preserve")
+        self.assertTrue((root / "state.json").is_file())
+        occupied = self.root.parent / "occupied"
+        occupied.mkdir()
+        (occupied / "config.json").write_text("keep", encoding="utf-8")
+        with self.assertRaises(FileExistsError):
+            ledger.initialize(occupied, self.config)
+        self.assertEqual((occupied / "config.json").read_text(), "keep")
+
+    def test_downstream_blocked_can_be_recorded_but_never_passes_upstream(self):
+        ledger.record(self.root, "P0", self.result("P0", status="failed"))
+        self.assertFalse(
+            ledger.record(
+                self.root, "P6", self.result("P6", status="blocked", metrics={})
+            )
+        )
+        state = ledger.load(self.root / "state.json")
+        self.assertIn("P0", state["phases"]["P6"]["blocked_by"])
+        self.assertFalse(ledger.report(self.root))
+        self.assertIn("blocked", (self.root / "report.md").read_text())
+        with self.assertRaisesRegex(ValueError, "upstream"):
+            ledger.record(self.root, "P6", self.result("P6"))
+
     def test_credentials_are_rejected(self):
         for value in (
             {"api_key": "not-for-storage"},

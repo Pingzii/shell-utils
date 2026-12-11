@@ -37,7 +37,7 @@ flowchart TD
 
 ## 安装或加载
 
-克隆完整仓库，保留 scripts/docs/datasets/.agents/skills，不只复制SKILL.md。支持项目级 `.agents/skills` 的harness按其发现机制加载；否则提供仓库内SKILL.md的绝对路径，由Agent直接读取。
+克隆完整仓库，保留 scripts/docs/datasets/scenarios/patches/.agents/skills，不只复制SKILL.md。支持项目级 `.agents/skills` 的harness按其发现机制加载；否则提供仓库内SKILL.md的绝对路径，由Agent直接读取。
 若环境支持 `$CODEX_HOME/skills`，可安装七个目录的符号链接；同名入口存在就停，不覆盖其他skill。下面只供选择执行，本次未改用户全局安装：
 
 ```bash

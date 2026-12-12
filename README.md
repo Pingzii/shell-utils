@@ -12,6 +12,8 @@
 
 参见 [架构、加载方式与完整调用示例](docs/agent-skills.md)、[现有工具与 Gap 映射](docs/agent-capabilities.md)。[运行记录工具](scripts/agent_run.py) 只管理阶段证据、门禁和报告，不执行远程部署。当前脚本的 TLS、force 清理、资源隔离和评测版本适配限制均已明确记录，不会因加载 skill 而自动获得授权。
 
+需要验证这套工具是否能在现场跑通时，使用[绿区七个skill实跑任务](docs/green-skill-test-task.md)：按任务分阶段取证，检查参数改写、AFD/原生对照和profiling采集/解析/分析，并回写问题库。
+
 执行中遇错先查[问题库](knowledge-base/README.md)：按阶段和报错关键词检索，核对适用条件后诊断、修复与复验。新问题按库内模板记录并更新索引；skill保持流程与验收，具体故障和历史修复集中维护。
 
 ## 给绿区 Agent：性能任务入口

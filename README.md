@@ -65,6 +65,7 @@ tests/      不依赖真实 NPU 的回归测试
 | [proxy.sh](scripts/proxy.sh) | 解析代理，配置 Shell、Git、pip 和 CMake | 宿主机或容器 / `source` | 代理环境变量、用户 pip 与全局 Git 配置；交互凭据默认可保存 |
 | [resolve_proxy_ip.sh](scripts/resolve_proxy_ip.sh) | 发现并探测代理，返回完整 `HOST:PORT` | 代理可达环境 / `bash` | 默认读写地址缓存；`--no-cache` 可关闭缓存 |
 | [detect_soc.sh](scripts/detect_soc.sh) | 从实际 NPU 探测并导出 `SOC_VERSION` | NPU 可见的容器 / `source` | 当前 shell 的 SOC 环境变量，不写配置文件 |
+| [check_host_uva.py](scripts/check_host_uva.py) | 场景需要host-offload时检查设备核读取注册宿主内存的能力 | 已分配空闲NPU的容器 / Python、torch_npu及匹配Triton | **实际分配NPU张量、注册宿主共享内存并执行kernel**；按需调用，不作为只读预检默认运行 |
 | [init_container_ssh.sh](scripts/init_container_ssh.sh) | 安装并启动容器 SSH，配置 root 密码登录 | 支持 yum 的容器 / root + `bash` | 软件包、root 密码、sshd 配置、host key；监听容器端口22 |
 | [update_container_bashrc.sh](scripts/update_container_bashrc.sh) | 为旧容器更新六个常用别名，并部署 GSM8K | 已安装 AISBench 的容器 / `bash` | 备份/修改 `~/.bashrc` 与 AISBench 数据目录；需手动 source 生效 |
 

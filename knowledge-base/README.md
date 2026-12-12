@@ -47,6 +47,7 @@ rg -n -F '| 阶段 | P7' knowledge-base
 | KB-019 | P4/P5 | content 为空、reasoning、answer、finish_reason | reference | [答案、截断与精度异常](KB-019-accuracy-output.md) |
 | KB-020 | P6 | 性能突变、total/output、热身、中位数、TTFT | reference | [性能比较口径不一致](KB-020-performance-comparison.md) |
 | KB-021 | P6 | stream=False、general_chat、TTFT、TPOT、无POST、prefix caching | confirmed | [流式性能与服务身份的证据](KB-021-streaming-perf-evidence.md) |
+| KB-022 | P1/P3 | host-UVA、507035、HostRegister、Engram、HOST_UVA_BROKEN | reference | [宿主内存设备访问检查失败](KB-022-host-uva.md) |
 
 ## 持续更新
 

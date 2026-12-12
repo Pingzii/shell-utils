@@ -1,6 +1,6 @@
 ---
 name: afd-serve
-description: "Deploy or reuse AFD Attention and FFN services and verify the OpenAI endpoint with safe process ownership. Use for A/F launch, readiness or API troubleshooting."
+description: "Deploy or reuse AFD roles or a scenario-selected native baseline and verify the OpenAI endpoint with safe process ownership. Use for launch, readiness or API troubleshooting."
 ---
 
 # AFD 双角色部署与 API
@@ -11,6 +11,7 @@ description: "Deploy or reuse AFD Attention and FFN services and verify the Open
 
 ## 配置与启动决策
 从[场景配置](../../../docs/scenario-contract.md)读取 `deployment.ffn_serve_script`、`attention_serve_script`、参数数组及环境，再读取所选脚本，核对目标架构和 plugin 支持矩阵。场景决定模型特性、权重加载、并行方式及启动参数，缺失时先补齐配置。
+场景选择原生混部基线时，读取单个`native_serve_script`及参数，使用同一checkpoint/served name，核对原生插件及并行配置，不附加AFD connector。本仓 `scripts/mix_serve.sh`只适用于其声明的TP1/均匀EP场景；其他模型/拓扑先提供相应启动器。[性能协议](../../../docs/performance-protocol.md)规定对比配置和等卡数配对。
 两端同模型/版本，rank、协议 stage、路由和传输配置兼容；devices 不相交，数量匹配 rank。量化或调度参数存在不代表该模型/硬件组合已支持。
 
 先检查并预约设备、API/connector 端口和共享内存，确认进程归属。按场景声明设置环境、解析脚本路径并构造 Bash 参数数组，避免残留 export；路径和数组变量均须先赋实际值：
@@ -25,6 +26,7 @@ bash "$ATTENTION_SERVE_SCRIPT" "${ATTENTION_SERVE_ARGS[@]}"
 使用 `docker exec -d` 等后台启动时，退出0仅表示提交成功；紧接着检查本轮日志已创建、真实进程存在且身份匹配，再进入readiness等待。`/v1/models` 200后仍须通过P4真实生成并确认worker存活，启动dummy batch可能在API就绪后失败。
 
 **不要等待 FFN 完整就绪后才启动 Attention**：connector 建组可能等对端。先确认 F 正在运行且无立即失败，再启动 A；最终检查双端握手、F loop 和 A readiness。固定 sleep 不构成就绪证据。
+原生基线只启动本轮选定的一项服务，不执行双角色建组步骤；P3以所选部署的全部角色存活/就绪为准。切换拓扑前按所有权契约结束上一项部署，不能让两套服务争用设备或端口。
 
 ## P4 实际请求
 ```bash

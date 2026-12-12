@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 用途：统一运行 GSM8K 精度测试和 synthetic_gen 性能测试，自动发现服务模型。
+# 用途：运行非流式GSM8K精度和流式synthetic性能测试，自动发现服务模型。
 # 执行位置：能访问 Attention API 的测试环境；命令从仓库根目录执行。
 # 前提：Python 3、curl、可用服务和本机可读的 tokenizer/权重目录；首次安装需网络。
 # 使用示例：
@@ -36,13 +36,14 @@ INPUT_LEN=16384
 OUTPUT_LEN=1024
 REQUEST_COUNT=128
 CONCURRENCY="${CONCURRENCY:-128}"
+CONTEXT_LIMIT=""
 PERF_OPTIONS=0
 PREPARE_ONLY=0
 PYTHON="${PYTHON:-python3}"
 BENCHMARK_DIR="${BENCHMARK_DIR:-$PWD/benchmark}"
 
 usage() {
-    echo "用法：bash $0 [accuracy|perf] [端口] [--host HOST] [--port PORT] [--model NAME] [--model-path DIR] [--max-out-len N] [--concurrency N] [--prepare-only]"
+    echo "用法：bash $0 [accuracy|perf] [端口] [--host HOST] [--port PORT] [--model NAME] [--model-path DIR] [--max-out-len N] [--concurrency N] [--context-limit N] [--prepare-only]"
     echo "端口默认自动发现；多个服务时再用 --port 选择。"
     echo "性能参数：--input-len N --output-len N --request-count N --concurrency N（默认16384/1024/128/128）"
     echo "兼容：bash $0 accuracy|perf 模型路径 模型名 端口 [输出长度]"
@@ -90,6 +91,7 @@ while [[ $# -gt 0 ]]; do
         --output-len) need_value "$@"; OUTPUT_LEN="$2"; PERF_OPTIONS=1; shift 2 ;;
         --request-count) need_value "$@"; REQUEST_COUNT="$2"; PERF_OPTIONS=1; shift 2 ;;
         --concurrency) need_value "$@"; CONCURRENCY="$2"; shift 2 ;;
+        --context-limit) need_value "$@"; CONTEXT_LIMIT="$2"; shift 2 ;;
         --prepare-only) PREPARE_ONLY=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "[ERROR] 未知参数：$1" >&2; usage >&2; exit 2 ;;
@@ -130,6 +132,10 @@ if [[ ! "$MAX_OUT_LEN" =~ ^[1-9][0-9]*$ ]]; then
     echo '[ERROR] 输出长度必须是正整数。' >&2
     exit 2
 fi
+if [[ -n "$CONTEXT_LIMIT" && ! "$CONTEXT_LIMIT" =~ ^[1-9][0-9]{0,8}$ ]]; then
+    echo '[ERROR] --context-limit 必须是已核实服务端上下文的正整数。' >&2
+    exit 2
+fi
 command -v "$PYTHON" >/dev/null 2>&1 || { echo "[ERROR] 未找到 $PYTHON" >&2; exit 1; }
 
 # 先发现实际服务，再安装/改写 AISBench；不沿用可能过期的配置模型名。
@@ -138,6 +144,23 @@ DISCOVERY_ARGS=(--host "$HOST_IP")
 [[ -z "$MODEL_NAME" ]] || DISCOVERY_ARGS+=(--model "$MODEL_NAME")
 [[ -z "$MODEL_PATH" ]] || DISCOVERY_ARGS+=(--model-path "$MODEL_PATH")
 SERVICE_INFO="$("$PYTHON" "$SCRIPT_DIR/discover_vllm_model.py" "${DISCOVERY_ARGS[@]}")"
+if [[ "$MODE" == perf ]]; then
+    CONTEXT_LIMIT="$("$PYTHON" -c '
+import json, sys
+service = json.load(sys.stdin)
+observed = service.get("max_model_len")
+limits = [observed] if type(observed) is int and observed > 0 else []
+if sys.argv[3]:
+    limits.append(int(sys.argv[3]))
+if not limits:
+    raise SystemExit("[ERROR] 服务未返回有效max_model_len；请从实际启动配置核对后提供--context-limit。")
+limit = min(limits)
+if int(sys.argv[1]) + int(sys.argv[2]) >= limit:
+    raise SystemExit("[ERROR] 名义ISL+OSL必须小于已核实的context limit，并为实际tokenizer/chat template预留空间。")
+print(limit)
+' "$INPUT_LEN" "$OUTPUT_LEN" "$CONTEXT_LIMIT" <<< "$SERVICE_INFO")"
+    echo "[AISBench] context limit=$CONTEXT_LIMIT；名义 ISL+OSL=$((INPUT_LEN + OUTPUT_LEN))，实际token数仍需检查。"
+fi
 MODEL_FIELDS="$("$PYTHON" -c '
 import json, sys
 data = json.load(sys.stdin)
@@ -204,7 +227,12 @@ except RuntimeError as exc:
 PY
 )"
 CONFIG_DIR="$PACKAGE_DIR/benchmark/configs/models/vllm_api"
-CONFIG_PATH="$CONFIG_DIR/vllm_api_general_chat.py"
+if [[ "$MODE" == perf ]]; then
+    MODEL_CONFIG_STEM=vllm_api_stream_chat
+else
+    MODEL_CONFIG_STEM=vllm_api_general_chat
+fi
+CONFIG_PATH="$CONFIG_DIR/$MODEL_CONFIG_STEM.py"
 SYNTHETIC_CONFIG="$PACKAGE_DIR/datasets/synthetic/synthetic_config.py"
 SYNTHETIC_DATASET="$PACKAGE_DIR/benchmark/configs/datasets/synthetic/synthetic_gen.py"
 if [[ "$MODE" == perf ]] && ! "$PYTHON" -c 'from mmengine.config import Config; Config.fromfile(__import__("sys").argv[1])' "$SYNTHETIC_DATASET"; then
@@ -217,6 +245,7 @@ if [[ ! -f "$CONFIG_PATH" ]]; then
     echo "[ERROR] 当前安装中未找到模型配置：$CONFIG_PATH" >&2
     exit 1
 fi
+echo "[AISBench] 模型配置：$CONFIG_PATH（mode=$MODE）"
 if [[ "$MODE" == perf ]]; then
     # 确认 synthetic_gen 实际读取用户指定的旧布局配置，避免写了却不生效。
     "$PYTHON" - "$SYNTHETIC_DATASET" <<'PY'
@@ -388,8 +417,11 @@ def set_field(node, key, value, expression=False):
             addition = f"{key}={rendered}, "
         edits.append((position, position, addition.encode("utf-8")))
 
+stream_flag = mode == "perf"
 updates = dict(path=model_path, model=model_name, host_ip=host_ip, host_port=int(host_port),
-               max_out_len=int(output_len), batch_size=int(concurrency), stream=False, url="")
+               max_out_len=int(output_len), batch_size=int(concurrency), stream=stream_flag, url="")
+if mode == "perf":
+    updates["request_rate"] = 0
 for key, value in updates.items():
     set_field(model_node, key, value)
 if os.environ.get("OPENAI_API_KEY"):
@@ -422,6 +454,51 @@ else:
 print("[AISBench] 已确认配置：", updates, "ignore_eos=", ignore_eos)
 PY
 
+# Keep the effective model configuration alongside the synthetic/service snapshots.
+# Runtime credentials stay out of the archived copy; hash the actual source too.
+"$PYTHON" - "$CONFIG_PATH" "$WORK_DIR" "$MODE" "$INPUT_LEN" "$MAX_OUT_LEN" "$CONCURRENCY" "$REQUEST_COUNT" "$CONTEXT_LIMIT" <<'PY'
+import ast
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+path, output, mode = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+source = path.read_bytes()
+offsets = [0]
+for line in source.splitlines(keepends=True):
+    offsets.append(offsets[-1] + len(line))
+edits = []
+sensitive = {'api_key', 'password', 'token', 'api_token', 'access_token', 'authorization', 'secret_key'}
+for node in ast.walk(ast.parse(source)):
+    values = []
+    if isinstance(node, ast.keyword) and node.arg and node.arg.lower() in sensitive:
+        values.append(node.value)
+    if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id.lower() in sensitive for target in node.targets):
+        values.append(node.value)
+    if isinstance(node, ast.Dict):
+        values.extend(value for key, value in zip(node.keys, node.values)
+                      if isinstance(key, ast.Constant) and isinstance(key.value, str) and key.value.lower() in sensitive)
+    for value in values:
+        if isinstance(value, ast.Constant) and isinstance(value.value, str) and value.value:
+            edits.append((offsets[value.lineno - 1] + value.col_offset,
+                          offsets[value.end_lineno - 1] + value.end_col_offset))
+snapshot = source
+for start, end in sorted(set(edits), reverse=True):
+    snapshot = snapshot[:start] + b"'<redacted>'" + snapshot[end:]
+(output / path.name).write_bytes(snapshot)
+metadata = dict(mode=mode, model_config=str(path), model_config_stem=path.stem,
+                streaming_requested=mode == 'perf', credentials_redacted=bool(edits),
+                input_len_requested=int(sys.argv[4]) if mode == 'perf' else None,
+                output_len_requested=int(sys.argv[5]),
+                global_concurrency=int(sys.argv[6]),
+                request_count=int(sys.argv[7]) if mode == 'perf' else None,
+                context_limit=int(sys.argv[8]) if sys.argv[8] else None,
+                source_sha256=hashlib.sha256(source).hexdigest(),
+                snapshot_sha256=hashlib.sha256(snapshot).hexdigest())
+(output / 'benchmark-config.json').write_text(json.dumps(metadata, indent=2) + '\n', encoding='utf-8')
+PY
+
 echo "[WARN] AISBench max_out_len=$MAX_OUT_LEN，batch_size=$CONCURRENCY；AFD 请求应发到 Attention 端口 $HOST_PORT。"
 echo '[WARN] 框架侧若设置独立输出上限，应大于本次输出长度，建议留余量。'
 echo '[WARN] 请检查框架模型启动脚本的 --max-model-len（最大上下文长度）：必须大于 Lin + Lout，并给 chat template 和特殊 token 预留足够余量。'
@@ -437,7 +514,7 @@ fi
 
 COMMAND=(
     ais_bench
-    --models vllm_api_general_chat
+    --models "$MODEL_CONFIG_STEM"
     --datasets "$DATASET_NAME"
     -w "$WORK_DIR"
     --debug

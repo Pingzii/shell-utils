@@ -79,7 +79,7 @@ while (( $# )); do
     shift
 done
 case "$ENFORCE_EAGER" in
-    0) EXECUTION_ARGS=(--compilation-config '{"cudagraph_capture_sizes":[8,16,32,64,128],"cudagraph_mode":"FULL_DECODE_ONLY"}') ;;
+    0) EXECUTION_ARGS=(--compilation-config "{\"cudagraph_capture_sizes\":${CUDAGRAPH_CAPTURE_SIZES:-[8,16,32,64,128]},\"cudagraph_mode\":\"FULL_DECODE_ONLY\"}") ;;
     1) EXECUTION_ARGS=(--enforce-eager) ;;
     *) echo '[ERROR] ENFORCE_EAGER 只能是 0 或 1。' >&2; exit 2 ;;
 esac
@@ -104,6 +104,14 @@ DBO_PRE="${DBO_PRE:-512}"
 MAX_NUM_BATCHED_TOKENS="${MAX_NUM_BATCHED_TOKENS:-3072}"
 BLOCK_SIZE="${BLOCK_SIZE:-32}"
 KV_CACHE_DTYPE="${KV_CACHE_DTYPE:-fp8}"
+PREFIX_CACHING="${PREFIX_CACHING:-0}"
+case "$PREFIX_CACHING" in
+    0) CACHE_ARGS=(--no-enable-prefix-caching) ;;
+    1) CACHE_ARGS=(--enable-prefix-caching) ;;
+    *) echo 'PREFIX_CACHING must be 0 or 1' >&2; exit 2 ;;
+esac
+python3 "$(dirname -- "${BASH_SOURCE[0]}")/check_topology.py" --kind afd --model "$MODEL_PATH" \
+    --role ffn --devices "$FFN_DEVICES" --attention-ranks "$ATTN_RANKS" --ffn-ranks "$FFN_RANKS"
 
 export ASCEND_RT_VISIBLE_DEVICES="$FFN_DEVICES"
 export VLLM_PLUGINS="ascend,afd"
@@ -122,7 +130,7 @@ fi
 AFD_CONFIG="$(printf '{"afd":{"role":"%s","connector":"CAMP2pAFDConnector","host":"%s","port":%s,"num_attention_ranks":%s,"num_ffn_ranks":%s,"compute_gate_on_attention":%s,"connector_extra_config":{"quant_mode":%s}}}' \
     "ffn" "$AFD_HOST" "$AFD_PORT" "$ATTN_RANKS" "$FFN_RANKS" "$GATE_ON_ATTENTION" "$QUANT_MODE")"
 
-echo "ffn role -> gate_on_attention=$GATE_ON_ATTENTION quant_mode=$QUANT_MODE dbo=$DBO($DBO_DEC/$DBO_PRE) ranks=${ATTN_RANKS}A${FFN_RANKS}F devices=$FFN_DEVICES"
+echo "ffn role -> gate_on_attention=$GATE_ON_ATTENTION quant_mode=$QUANT_MODE dbo=$DBO($DBO_DEC/$DBO_PRE) ranks=${ATTN_RANKS}A${FFN_RANKS}F devices=$FFN_DEVICES prefix_caching=$PREFIX_CACHING"
 echo "additional-config: $AFD_CONFIG"
 
 exec vllm serve "$MODEL_PATH" \
@@ -130,10 +138,11 @@ exec vllm serve "$MODEL_PATH" \
     --data-parallel-size "$FFN_RANKS" \
     --tensor-parallel-size 1 \
     --enable-expert-parallel \
+    "${CACHE_ARGS[@]}" \
     "${EXECUTION_ARGS[@]}" \
     ${DBO_ARGS[@]+"${DBO_ARGS[@]}"} \
     --block-size "$BLOCK_SIZE" \
-    --host 127.0.0.1 \
+    --host "${API_HOST:-127.0.0.1}" \
     --port "$FFN_PORT" \
     --max-model-len "$MAX_MODEL_LEN" \
     --max-num-seqs "$MAX_NUM_SEQS" \

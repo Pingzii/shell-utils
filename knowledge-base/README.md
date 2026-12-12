@@ -46,6 +46,7 @@ rg -n -F '| 阶段 | P7' knowledge-base
 | KB-018 | P3 | FFN 不就绪、HCCL、握手、通信挂住 | reference | [双角色建组与握手停滞](KB-018-handshake.md) |
 | KB-019 | P4/P5 | content 为空、reasoning、answer、finish_reason | reference | [答案、截断与精度异常](KB-019-accuracy-output.md) |
 | KB-020 | P6 | 性能突变、total/output、热身、中位数、TTFT | reference | [性能比较口径不一致](KB-020-performance-comparison.md) |
+| KB-021 | P6 | stream=False、general_chat、TTFT、TPOT、无POST、prefix caching | confirmed | [流式性能与服务身份的证据](KB-021-streaming-perf-evidence.md) |
 
 ## 持续更新
 

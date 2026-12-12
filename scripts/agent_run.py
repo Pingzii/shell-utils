@@ -268,6 +268,33 @@ def validate_pass(phase, result, config):
             )
         if type(metrics.get("streaming")) is not bool:
             raise ValueError("performance must record the effective streaming mode")
+        policy = config.get("performance", {})
+        if policy.get("streaming") is True and metrics["streaming"] is not True:
+            raise ValueError(
+                "configured streaming performance cannot use non-streaming results"
+            )
+        if metrics["streaming"]:
+            if checks.get("streaming_observed") is not True:
+                raise ValueError(
+                    "streaming latency needs observed response/timestamp evidence"
+                )
+            for field in ("ttft_ms", "tpot_ms"):
+                if finite_number(metrics.get(field), field) <= 0:
+                    raise ValueError("streaming latency must be positive")
+            requested = metrics.get("request_count")
+            if (
+                type(requested) is not int
+                or requested <= 0
+                or type(metrics.get("success_requests")) is not int
+                or metrics["success_requests"] != requested
+                or (
+                    policy.get("request_count") is not None
+                    and requested != policy["request_count"]
+                )
+            ):
+                raise ValueError(
+                    "streaming result must account for every configured request"
+                )
         if not metrics["streaming"] and any(
             metrics.get(k) is not None for k in ("ttft_ms", "tpot_ms", "itl_ms")
         ):

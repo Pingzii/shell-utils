@@ -12,6 +12,7 @@
     "afd_plugin_commit": null
   },
   "deployment": {
+    "kind": null, "native_serve_script": null, "native_serve_args": [], "native_devices": [],
     "model_path": null, "checkpoint_revision": null, "served_model_name": null,
     "attention_serve_script": null, "ffn_serve_script": null,
     "attention_serve_args": [], "ffn_serve_args": [],
@@ -20,7 +21,8 @@
     "attention_port": null, "ffn_port": null, "connector_port": null,
     "gate_on_attention": null, "quant_mode": null, "dbo": null,
     "execution": null, "max_model_len": null, "max_num_seqs": null,
-    "max_num_batched_tokens": null, "block_size": null, "kv_cache_dtype": null
+    "max_num_batched_tokens": null, "block_size": null, "kv_cache_dtype": null,
+    "prefix_caching": null
   },
   "accuracy": {
     "backend": null, "runner_script": null, "runner_args": [],

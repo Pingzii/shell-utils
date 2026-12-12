@@ -1,4 +1,4 @@
 interface:
   display_name: "afd-performance"
-  short_description: "Benchmark scenario throughput and latency after acceptance"
+  short_description: "Measure streamed throughput and TPOT across workload sweeps"
   default_prompt: "Use $afd-performance with my shell-utils checkout and report verified results and blockers."

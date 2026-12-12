@@ -18,6 +18,7 @@
 | `source` | 框架/插件的实际源码 SHA；版本选择不写入通用 skill |
 | `source.vllm_ascend_patch_manifest` | 可选的兼容补丁清单；记录清单/补丁hash和实际dirty diff，仅有HEAD不足以识别补丁后的构建 |
 | `deployment.model_path/checkpoint_revision/served_model_name` | 权重、修订、服务名称；启动前核对实际架构 |
+| `deployment.kind/native_serve_script/native_serve_args/native_devices` | 原生基线选择native及单服务启动器；AFD选择afd及双角色启动器，不复用connector配置 |
 | `deployment.ffn_serve_script/attention_serve_script` | 已审核 Bash 启动脚本路径；相对路径以完整 shell-utils 仓库为基准，外部路径记录实际来源 |
 | `deployment.ffn_serve_args/attention_serve_args` | 原样传递的参数数组；只包含所选脚本真正支持的参数 |
 | `deployment` 的其余字段 | 设备/rank、connector、传输/调度/图模式、context/batch/cache 等；具体值由场景决定 |
@@ -37,3 +38,5 @@
 现有精度 wrapper 的固定数据集能力见 [AISBench 后端契约](../.agents/skills/afd-accuracy/references/aisbench.md)。场景选择其他后端时，Agent 使用其真实接口；工具能力未实现的部分记录 Gap，不能仅改配置就宣称已支持。
 
 精度下限与特性对照分别配置。关闭特性的 run 可不填写 `comparison_feature`；开启特性的候选 run 填特性标识，并按[对照契约](../.agents/skills/afd-accuracy/references/feature-comparison.md)关联基线P5结果。两组均达到绝对下限后仍报告准确率差值；`max_drop_pp` 未约定时保留null，不自动增加下降幅度限制。
+
+多拓扑/多负载扫点采用独立[性能协议](performance-protocol.md)与矩阵profile；它是`perf_matrix.py`的输入，不直接冒充`agent_run.py`完整阶段配置。Agent将选定点的实际部署、精度前置和性能证据关联到阶段账本。性能使用stream API，精度使用general API，两个预算分别配置，不相互覆盖。

@@ -32,8 +32,9 @@
 # 安装 AISBench 后也可单独补齐
 bash scripts/install_gsm8k.sh --required
 
-# 明确指定 editable 包目录
-bash scripts/install_gsm8k.sh --package-dir /vllm-workspace/vllm-ascend/benchmark/ais_bench --required
+# 按当前Python定位包，再显式传入
+AISBENCH_PACKAGE_DIR=$(python3 -c 'import ais_bench; from pathlib import Path; print(Path(ais_bench.__file__).parent)')
+bash scripts/install_gsm8k.sh --package-dir "$AISBENCH_PACKAGE_DIR" --required
 ```
 
 五个目标文件（四个 JSONL 和 LICENSE）全部一致时跳过复制。已有不同文件先备份到目标目录的 `.shell-utils-backups/<时间_编号>/` 再替换，保留用户的其他文件。
@@ -42,7 +43,7 @@ bash scripts/install_gsm8k.sh --package-dir /vllm-workspace/vllm-ascend/benchmar
 
 ## 统一精度 / 性能测试入口
 
-精度和性能都使用 `scripts/aisbench_run.sh`，自动定位 AISBench、发现服务模型并更新同一份 `vllm_api_general_chat.py`：
+精度和性能都使用`scripts/aisbench_run.sh`，但修改两份独立API配置：accuracy使用`vllm_api_general_chat.py`，perf使用`vllm_api_stream_chat.py`。脚本动态定位安装目录，文件路径与`--models`共用同一注册名，缺所选配置时停止。
 
 ```bash
 # 精度：GSM8K，默认输出预算2048、batch_size=128
@@ -84,13 +85,15 @@ synthetic_config = {
 
 | 模式 | 数据集 | 模型 max_out_len | batch_size |
 | --- | --- | --- | --- |
-| accuracy | gsm8k_gen_0_shot_cot_chat_prompt | 默认2048，可用 --max-out-len 调整 | 固定128 |
+| accuracy | gsm8k_gen_0_shot_cot_chat_prompt | 默认2048，可用 --max-out-len 调整 | --concurrency，默认128 |
 | perf | synthetic_gen | 与 --output-len 一致，默认1024 | --concurrency，默认128 |
 
-精度模式使用 `ignore_eos=False`，允许模型正常结束；性能模式使用 `ignore_eos=True`，避免 EOS 导致输出提前结束。两种模式仍保持 `stream=False`。性能输出1024对应目标输出上限，实际 OutputTokens 以报告为准。
+精度保持`stream=False`、`ignore_eos=False`，允许正常EOS；性能使用`stream=True`、`ignore_eos=True`、`request_rate=0`。两种模式各自保留安装版本的模型类型和imports，不相互覆盖。性能输出1024是目标长度，实际OutputTokens须从结果核对。
 `Type=string` 的输入长度是合成数据配置值，经过 tokenizer 和 chat template 后实际 InputTokens 可能不同，以性能报告为准。
 默认性能场景为 16K 输入 / 1K 输出（16384 / 1024），请求数和并发数均为128。仓库 A/F 启动脚本默认 MAX_MODEL_LEN=18432（18K tokens）；目标输入与输出之和为17408，剩余1024 tokens。实际输入还受 tokenizer / chat template 影响，服务端 max-model-len 必须容纳实际输入和目标输出；预算不足时，通过 MAX_MODEL_LEN 同时调整 A/F 两端。
 脚本在启动评测前（含 `--prepare-only`）打印提醒：框架模型启动脚本中的 `--max-model-len`（最大上下文长度）必须大于 Lin + Lout，并为 chat template 和特殊 token 预留足够余量。性能模式会按实际参数打印 Lin、Lout 及两者之和，默认是 `16384 + 1024 = 17408` tokens；调整输入或输出参数后，提醒中的数值同步更新。
+perf在安装/改配置前检查API声明的context；缺少该信息须传已核实的`--context-limit`，显式值不能提高API上限。结果目录保存生效模型配置的脱敏副本及benchmark-config.json；accuracy预算独立记录，不使用性能OSL或synthetic请求数冒充精度参数。
+需要可比较的TTFT/TPOT时，按[性能协议](performance-protocol.md)取得真实SSE与服务归属证据，并核对原生报告的单位、成功数、实际长度。此类synthetic实验显式关闭双方prefix caching；多拓扑/并发矩阵使用独立profile。
 若输出被截断，应先检查预算，不能直接判为模型精度下降。
 
 ## 输入参数与服务自动发现
@@ -101,7 +104,8 @@ synthetic_config = {
 - `--model`：服务有多个模型时选择模型名。
 - `--model-path`：自动读取不到本机可用目录时，指定本机权重/tokenizer目录。
 - `--max-out-len`：精度模式的输出预算；性能模式也可作为 --output-len 的兼容写法。
-- `--input-len`、`--output-len`、`--request-count`、`--concurrency`：仅用于perf。
+- `--input-len`、`--output-len`、`--request-count`：仅用于perf；`--concurrency`用于两种模式。
+- `--context-limit`：perf服务context的显式核实值，API有上限时取两者较小值。
 - `--prepare-only`：完成相应模式的配置和数据准备后退出。
 - `--help`：打印用法。
 

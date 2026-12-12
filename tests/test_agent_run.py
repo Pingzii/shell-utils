@@ -101,6 +101,33 @@ class AgentRunTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     ledger.record(self.root, "P6", result)
 
+    def test_streaming_metrics_need_response_evidence_and_complete_request_counts(self):
+        policy = {"performance": {"streaming": True, "request_count": 128}}
+        result = self.result("P6")
+        with self.assertRaisesRegex(ValueError, "non-streaming"):
+            ledger.validate_pass("P6", result, policy)
+        result["metrics"].update(
+            streaming=True,
+            ttft_ms=20,
+            tpot_ms=3,
+            request_count=128,
+            success_requests=128,
+        )
+        with self.assertRaisesRegex(ValueError, "observed"):
+            ledger.validate_pass("P6", result, policy)
+        result["checks"]["streaming_observed"] = True
+        ledger.validate_pass("P6", result, policy)
+        for field, value in (
+            ("success_requests", 127),
+            ("request_count", 129),
+            ("tpot_ms", None),
+            ("ttft_ms", float("nan")),
+        ):
+            bad = deepcopy(result)
+            bad["metrics"][field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                ledger.validate_pass("P6", bad, policy)
+
     def test_missing_threshold_wrong_sample_count_and_baseline_drop_are_rejected(self):
         for policy, metrics in (
             ({"threshold_percent": None}, {}),

@@ -47,6 +47,7 @@
       "--package-dir"
     ],
     "aisbench_run.sh": [
+      "--context-limit",
       "--host",
       "--port",
       "--model",
@@ -57,6 +58,11 @@
       "--request-count",
       "--concurrency"
     ],
+    "mix_serve.sh": [],
+    "check_topology.py": ["--kind", "--model", "--devices", "--attention-ranks", "--ffn-ranks"],
+    "check_stream.py": ["--host", "--port", "--model", "--output"],
+    "read_aisbench_perf.py": ["--stage", "--latency-unit", "--output"],
+    "perf_matrix.py": ["--profile", "--deployment", "--workload", "--role", "--print", "--service-evidence", "--root", "--repeat", "--resume", "--output"],
     "agent_run.py": [
       "--run",
       "--config",

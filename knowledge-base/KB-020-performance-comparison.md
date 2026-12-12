@@ -18,7 +18,7 @@ total和output token/s混用；首轮慢后被事后剔除；两轮中位数取�
 
 ## 处理与复验
 
-现有runner为非流式，不将打印的TTFT/TPOT/ITL直接当作流式token到达指标。按[性能流程](../.agents/skills/afd-performance/SKILL.md)使用profiler-off、同条件、交错对照及清楚的均值/中位数定义。
+旧runner曾将perf与accuracy都写为非流式；当前perf改为stream_chat、accuracy保留general_chat。旧非流式记录不能追认为流式指标；真实流式和服务身份判据见[KB-021](KB-021-streaming-perf-evidence.md)。按[性能流程](../.agents/skills/afd-performance/SKILL.md)使用profiler-off、同条件、交错对照及清楚的均值/中位数定义。
 2026-12-11报告中的三轮 `445587.8 / 522076.0 / 526700.8`：全三轮中位数为522076.0；若只取后两轮，中位数为524388.4。后者不能同时称全三轮中位数，也不支持事后将首轮宣布为热身。
 同轮相对结果和历史跨版本结果分别报告；机制问题按授权另采profiling，不能让profiler-on结果回写正式基线。
 

@@ -24,7 +24,9 @@
 | P4/P5/P6 | `python3 scripts/discover_vllm_model.py --host H --port P --model M --model-path DIR` | stdout JSON模型/路径来源 | 0/2；远程API不能推导本机权重路径 | afd-serve/accuracy/performance |
 | P4 | `scripts/test_openai_api.sh PORT [MODEL] [PROMPT]` | models/chat、usage/finish_reason | max_tokens固定512、stream=false；reasoning-only可PASS | afd-serve |
 | P5 | `scripts/install_gsm8k.sh --required --package-dir DIR` | hash/行数校验、安装数据 | 写数据并备份不同旧数据；--required使无包硬失败 | afd-accuracy |
-| P5/P6 | `scripts/aisbench_run.sh accuracy/perf --port P ...` | GSM8K/synthetic、service_info.json | 可装包/改共享配置/.bashrc；prepare-only仍写；无score gate/统一parser；stream=false | afd-accuracy/performance |
+| P5/P6 | `scripts/aisbench_run.sh accuracy/perf --port P ...` | accuracy用general_chat；perf用stream_chat；服务发现、配置/元数据快照和context检查 | 可装包/改共享配置/.bashrc；prepare-only仍写；精度评分按实际后端解析 | afd-accuracy/performance |
+| P3/P6对照 | `scripts/perf_matrix.py plan/serve/run/summary`、`scripts/mix_serve.sh` | 场景驱动的AFD/原生混部、串行扫点、重复/续跑、等卡数摘要；本地服务PID/配置和POST核对 | 限定TP1/均匀EP协议；不管理容器/设备预约/模型停服；需要已有精度及热身证据 | afd-serve/performance |
+| P6 | `scripts/check_stream.py`、`scripts/read_aisbench_perf.py` | 同服务SSE probe；原生CSV/common JSON配对解析并显式转换时延单位 | probe的chunk不等于token；版本/格式不符停止；设备实跑待验证 | afd-performance |
 | 可选 | `scripts/deploy_green_zone_agent.sh --help` | 安装Agent/toolkit | 可写Key/hosts/包；不自动执行 | 不自动调用 |
 | P7 | `scripts/prof_env_attn.sh` / `prof_env_ffn.sh`（source） | 导出角色schedule和trace目录 | 共用prof_env.sh，不创建目录；须在启动shell里source | afd-profiling |
 | P7 | `scripts/afd_prof_run.sh attn/ffn RUN --serve-script FILE [--print]` | 单角色采集启动，显式选择场景启动器 | --print无写入；缺脚本参数报错；实跑占用设备，拒绝复用已有角色输出目录；不替用户停服 | afd-profiling |
@@ -39,8 +41,8 @@
 2. **可配置 pin 与可靠复用**：任意branch/SHA、安装环境fingerprint、重装但不删源码；不能用同名环境变量覆盖写死版本。
 3. **受管生命周期与资源隔离**：owner-aware start/readiness/stop、设备预约、可配置挂载；当前依赖harness进程能力或人工终端。
 4. **API最终回答与输出预算**：当前smoke只提供基础连通性；P4需核对响应或用已安装客户端补请求。
-5. **AISBench版本适配/解析**：结果按版本提取；流式TTFT/ITL、子集/few-shot无wrapper参数。旧手册流式CLI不同于当前入口。
-6. **场景适配**：已提供独立场景文件契约和空白配置模板；Agent读取所选场景并核对启动器、版本和后端，尚无自动注册/解析执行器。模型专属逻辑留在场景层，配置存在不等于运行时适配完成。
+5. **AISBench版本适配/解析**：已有stream性能配置和一种原生CSV/JSON解析器；其他版本格式、ITL及精度评分仍须现场确认，子集/few-shot无wrapper参数。
+6. **场景适配**：通用阶段仍由Agent读取场景后编排；新增性能矩阵profile执行器只覆盖其声明的协议，不是所有模型/拓扑的自动注册器。模型专属逻辑留在场景层，配置存在不等于运行时适配完成。
 7. **Profiler多版本与归因**：已有AFD环境/启动封装、离线解析和kernel汇总对照，原生vLLM按官方参数/API控制；rank唯一性、采集窗口有效性、跨设备时钟与自动根因分析仍须核实，不能从文件数量或汇总排名推断。
 
 Gap处理：使用已验证替代路径并记录来源，或停止相关阶段并提出改进。不得为全绿伪造记录。

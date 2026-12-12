@@ -56,7 +56,10 @@ tests/      不依赖真实 NPU 的回归测试
 | [afd_ssl_fix.sh](scripts/afd_ssl_fix.sh) | OpenSSL 冲突的检查、方案预览、隔离修复与撤销 | 容器；或宿主机加 `-c` / `bash` | `apply` 生成独立包装器和 `env.sh`，不覆盖系统库 |
 | [afd_serve_F.sh](scripts/afd_serve_F.sh) | 启动 AFD FFN 角色，先于 Attention 启动 | 已构建的 Ascend 容器 / `bash` | 前台服务；默认卡4–7、端口18010 |
 | [afd_serve_A.sh](scripts/afd_serve_A.sh) | 启动 AFD Attention 角色，接收客户端请求 | 已构建的 Ascend 容器 / `bash` | 前台服务；默认卡0–3、API 端口18000 |
-| [aisbench_run.sh](scripts/aisbench_run.sh) | 统一 GSM8K 精度与 synthetic_gen 性能测试 | 可访问 Attention API 的环境 / `bash` | 可安装 AISBench，改共享配置/别名，写数据和结果 |
+| [aisbench_run.sh](scripts/aisbench_run.sh) | GSM8K general_chat精度 / synthetic stream_chat性能 | 可访问目标 API 的环境 / `bash` | 可安装 AISBench，改共享配置/别名，保存配置快照 |
+| [perf_matrix.py](scripts/perf_matrix.py) | 性能矩阵计划、前台启动、已有服务扫点/续跑及等卡数摘要 | 已核对场景的Linux容器 / Python | 不SSH、不自动占卡或停服；串行写AISBench配置并核对后恢复 |
+| [mix_serve.sh](scripts/mix_serve.sh) | 选定TP1/均匀EP场景的原生混部服务 | Ascend容器 / `bash` | 前台启动完整模型，默认关闭prefix caching |
+| [check_stream.py](scripts/check_stream.py) / [read_aisbench_perf.py](scripts/read_aisbench_perf.py) | SSE内容chunk观察 / 原生CSV与JSON指标解析 | Python标准库 | probe发短请求；解析须声明当前版本时延单位 |
 | [discover_vllm_model.py](scripts/discover_vllm_model.py) | 发现真实服务端口、模型名和本机权重路径 | 可访问服务的环境 / `python3` | stdout JSON，失败信息在 stderr；不安装或修改服务 |
 | [install_gsm8k.sh](scripts/install_gsm8k.sh) | 校验并部署内置 GSM8K，不联网下载数据 | AISBench 环境 / `bash` | `ais_bench/datasets/gsm8k/`，不同旧数据先备份 |
 | [test_openai_api.sh](scripts/test_openai_api.sh) | OpenAI 兼容模型列表与聊天接口冒烟检查 | 可访问 Attention API 的环境 / `bash` | 回复、finish_reason、usage；不是精度/性能基准 |
@@ -187,6 +190,9 @@ bash scripts/aisbench_run.sh perf --port 18000 \
 
 性能默认值是输入16384 / 输出1024 / 并发128 / 请求128；A/F 启动脚本默认 `MAX_MODEL_LEN=18432`（18K）。目标输入+输出为17408，剩余1024 tokens 用于额外开销；实际输入还受 tokenizer / chat template 影响，超出预算时应提高两端的 `MAX_MODEL_LEN`。
 
+性能现在独立使用`vllm_api_stream_chat.py`（stream=True、ignore_eos=True），精度保留`vllm_api_general_chat.py`（stream=False、正常EOS）。perf在写配置前检查服务context；API未声明上限时需传已核实的`--context-limit`。正的TTFT/TPOT不单独证明流式，须保留真实SSE及服务归属证据。
+多拓扑、三种负载及五档并发按[性能协议](docs/performance-protocol.md)和独立profile执行；不照抄启动脚本默认值。AFD与原生基线的prefix caching默认关闭，容量不足点标记排队/失败，不混作相同物理batch。
+
 `aisbench_run.sh --prepare-only` 仍会发现服务、可能安装包、部署数据并改配置，只跳过正式测试。结果默认写到 `outputs/aisbench_<模式>_<时间>_<PID>/`，可用 `AISBENCH_WORK_DIR` 覆盖。一次共享安装上的评测配置会被改写，不要并行运行多个配置写入。
 
 ## 供 agent 检索与调用
@@ -230,6 +236,7 @@ Windows 需安装 Git Bash，并将 `BASH_FOR_TEST` 指向其可执行文件，�
 | 测试文件 | 覆盖范围 |
 | --- | --- |
 | [test_gsm8k_benchmark.py](tests/test_gsm8k_benchmark.py) | 模型发现、精度/性能配置、参数兼容 |
+| [test_perf_protocol.py](tests/test_perf_protocol.py) | 矩阵/等卡数、配置恢复、SSE、原生结果解析、服务身份及失败重试；无NPU |
 | [test_gsm8k_deploy.py](tests/test_gsm8k_deploy.py) | 数据包校验、部署与安装路径 |
 | [test_fetch_wheel.py](tests/test_fetch_wheel.py) | wheel 截断/超时续传、缓存校验与构建安装顺序 |
 | [test_agent_run.py](tests/test_agent_run.py) | 阶段依赖、精度门禁、profiler 污染、证据路径、冻结配置和结果记录 |
@@ -249,6 +256,7 @@ Windows 需安装 Git Bash，并将 `BASH_FOR_TEST` 指向其可执行文件，�
 - [AISBench、GSM8K 与服务发现](docs/gsm8k.md)
 - [上游最新栈构建](docs/vllm_build_latest.md)
 - [AFD 性能运行手册](docs/afd_deepseek_v4_perf_green_runbook.md)
+- [流式性能比较协议与矩阵执行](docs/performance-protocol.md)
 - [AFD / 原生 vLLM Profiling 采集与离线解析](docs/profiling.md)
 - [DeepSeek-V4.1 验证指南](docs/DEEPSEEK_V41_AFD_TEST_GUIDE.md)
 - [DeepSeek-V4.1 交接说明](docs/DEEPSEEK_V41_HANDOFF_TO_QINGYUAN.md)

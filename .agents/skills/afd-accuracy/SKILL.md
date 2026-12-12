@@ -18,6 +18,7 @@ set -o pipefail
 bash "$ACCURACY_RUNNER_SCRIPT" "${ACCURACY_RUNNER_ARGS[@]}" 2>&1 | tee "$RUN_DIR/logs/accuracy.log"
 ```
 脚本路径、参数数组和环境由场景解析为实际值；调用前读取 runner 的真实语法和副作用，不虚构数据集/子集/阈值开关。评测器写共享配置时串行执行并保存配置快照。
+选择AISBench accuracy时仍使用`vllm_api_general_chat.py`（`stream=False`），不改性能用的stream配置；输出预算取场景`accuracy.max_out_len`，与性能OSL独立。比较eager/Graph或特性开关时保持精度预算、prompt和采样参数相同，检查截断。
 评估新特性时按[特性对照](references/feature-comparison.md)执行关闭/开启两组，并在候选配置填写 `accuracy.comparison_feature`。保持其他实验条件一致，保存两组评分与配置；单组达到下限不能代替特性影响对照。
 
 ## 结果判定

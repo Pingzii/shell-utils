@@ -78,6 +78,10 @@ def validate(root):
             root / "docs/agent-capabilities.md",
             root / "docs/scenario-contract.md",
             root / "docs/profiling.md",
+            root / "docs/performance-protocol.md",
+            root / "docs/gsm8k.md",
+            root / "docs/README.md",
+            root / "docs/afd_deepseek_v4_perf_green_runbook.md",
         ]
     )
     for path in documents:

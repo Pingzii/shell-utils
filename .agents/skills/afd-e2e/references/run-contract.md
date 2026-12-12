@@ -90,10 +90,10 @@ python3 scripts/agent_run.py --run "$RUN_DIR" report
 | P0 | checks.resources_checked/config_complete |
 | P1 | checks.container_ready |
 | P2 | checks.imports_loaded/required_ops_loaded/required_libraries_loaded；metrics.marker=AFD_OPS_OK |
-| P3 | checks.roles_alive/connector_ready |
+| P3 | checks.roles_alive/connector_ready；原生基线的connector_ready表示不需要connector且本轮部署就绪，证据写明部署kind |
 | P4 | checks.models_ok/chat_content_nonempty |
 | P5 | metrics.dataset/sample_count/accuracy_percent 与 config.accuracy 相符且达标；声明特性评估时提供 baseline_result、checks.single_feature_comparison |
-| P6 | metrics.profiling_enabled=false、failed_requests=0、total_token_throughput>0、streaming 为布尔值 |
+| P6 | metrics.profiling_enabled=false、failed_requests=0、total_token_throughput>0、streaming为布尔值；流式还需checks.streaming_observed=true、正的ttft_ms/tpot_ms、request_count=success_requests且符合场景请求数 |
 | P7 | checks.trace_available/analysis_completed，真实 trace 和分析证据 |
 
 准确率使用0–100 percent，差值用pp。`accuracy.comparison_feature` 非null时必须按[特性对照契约](../../afd-accuracy/references/feature-comparison.md)提供基线P5结果文件及单变量复核；账本读取分数，自动计算 `accuracy_delta_pp` 并写入报告。`baseline_percent` 可作为已知基线，`max_drop_pp` 仅在用户明确设置时增加回归门禁，未给容差就只报告差值。低于绝对下限不能写 passed；先记录 failed，性能门禁保持关闭。没有绝对阈值记录 blocked。正式性能非流式时 ttft_ms/tpot_ms/itl_ms 不得填成 token 到达延迟。

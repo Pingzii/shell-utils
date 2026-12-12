@@ -13,7 +13,7 @@
 | Triton 大 wheel 下载失败、续传和本地安装 | [wheel 下载恢复](wheel_download.md) |
 | 精度/性能评测、GSM8K 部署、真实模型发现 | [AISBench 与 GSM8K](gsm8k.md) |
 | 追踪上游 main 的独立构建 | [最新栈构建](vllm_build_latest.md) |
-| AFD 性能实验 | [运行手册](afd_deepseek_v4_perf_green_runbook.md) |
+| AFD / 原生混部、流式性能与矩阵实验 | [性能协议](performance-protocol.md) |
 | AFD schedule / 原生 vLLM HTTP Profiling 与离线 analyse | [Profiling 指南](profiling.md) |
 | DeepSeek-V4.1 精度与性能验证 | [验证指南](DEEPSEEK_V41_AFD_TEST_GUIDE.md) |
 | DeepSeek-V4.1 环境交接 | [交接说明](DEEPSEEK_V41_HANDOFF_TO_QINGYUAN.md) |

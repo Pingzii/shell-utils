@@ -13,6 +13,7 @@
     "vllm_ascend_patch_manifest": "patches/vllm-ascend/manifest.json"
   },
   "deployment": {
+    "kind": "afd",
     "model_path": null, "checkpoint_revision": null,
     "served_model_name": "DeepSeek-V4-Flash",
     "attention_serve_script": "scripts/afd_serve_A.sh",
@@ -24,7 +25,8 @@
     "attention_port": 18000, "ffn_port": 18010, "connector_port": 6239,
     "gate_on_attention": false, "quant_mode": 0, "dbo": false,
     "execution": "graph", "max_model_len": 18432, "max_num_seqs": 128,
-    "max_num_batched_tokens": 3072, "block_size": 32, "kv_cache_dtype": "fp8"
+    "max_num_batched_tokens": 3072, "block_size": 32, "kv_cache_dtype": "fp8",
+    "prefix_caching": false
   },
   "accuracy": {
     "backend": "aisbench-gsm8k", "runner_script": "scripts/aisbench_run.sh",
@@ -34,9 +36,9 @@
     "baseline_percent": null, "max_drop_pp": null, "max_out_len": 2048
   },
   "performance": {
-    "backend": "aisbench-synthetic", "runner_script": "scripts/aisbench_run.sh",
+    "backend": "aisbench-synthetic-stream", "runner_script": "scripts/aisbench_run.sh",
     "runner_args": [],
-    "input_len": 8192, "output_len": 32, "request_count": 128,
-    "global_concurrency": [128], "repetitions": 3, "streaming": false
+    "input_len": 8192, "output_len": 1024, "request_count": 512,
+    "global_concurrency": [128], "repetitions": 3, "streaming": true
   }
 }

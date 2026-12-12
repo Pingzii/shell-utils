@@ -10,6 +10,11 @@
   ],
   "commands": {
     "create_container.sh": ["--no-enter"],
+    "init_container_ssh.sh": [],
+    "update_container_bashrc.sh": [],
+    "deploy_green_zone_agent.sh": ["--help"],
+    "vllm_build_latest.sh": ["--help"],
+    "validate_agent_skills.py": [],
     "proxy.sh": [],
     "resolve_proxy_ip.sh": [
       "--no-cache",
@@ -42,6 +47,7 @@
       "--model",
       "--model-path"
     ],
+    "test_openai_api.sh": [],
     "install_gsm8k.sh": [
       "--required",
       "--package-dir"

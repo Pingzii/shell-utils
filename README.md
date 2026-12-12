@@ -4,13 +4,35 @@
 
 **先按任务选脚本，再读该脚本开头的使用示例。** 下文命令都从仓库根目录执行；示例中的镜像名、IP、模型路径和目录名需要按实际环境替换。Shell 工具使用 Bash；服务发现、Agent 运行记录和静态校验工具使用 Python。
 
+**使用说明书从[任务导航](docs/README.md)进入。** 它按容器、构建、AFD/混部服务、精度、性能和profiling列出最小阅读路径，并说明新增工具时要同步维护哪些索引。下面的脚本表是工具目录，具体操作按对应专题执行。
+
 ## Agent 端到端部署
 
 新增 **`afd-e2e` 主 skill + 6 个专业 skill**，位于 [`.agents/skills/`](.agents/skills/afd-e2e/SKILL.md)。Agent 按环境检查 → 容器 → 构建 → A/F 服务/API → 精度 → 性能 → 按需 Profiling 推进；精度未通过会阻断正式性能验收。
 
-参见 [架构、加载方式与完整调用示例](docs/agent-skills.md)、[现有工具与 Gap 映射](docs/agent-capabilities.md)。[运行记录工具](scripts/agent_run.py) 只管理阶段证据、门禁和报告，不执行远程部署。当前脚本的 TLS、force 清理、资源隔离和流式评测限制均已明确记录，不会因加载 skill 而自动获得授权。
+参见 [架构、加载方式与完整调用示例](docs/agent-skills.md)、[现有工具与 Gap 映射](docs/agent-capabilities.md)。[运行记录工具](scripts/agent_run.py) 只管理阶段证据、门禁和报告，不执行远程部署。当前脚本的 TLS、force 清理、资源隔离和评测版本适配限制均已明确记录，不会因加载 skill 而自动获得授权。
 
 执行中遇错先查[问题库](knowledge-base/README.md)：按阶段和报错关键词检索，核对适用条件后诊断、修复与复验。新问题按库内模板记录并更新索引；skill保持流程与验收，具体故障和历史修复集中维护。
+
+## 给绿区 Agent：性能任务入口
+
+用户给出“AFD或混部、输入/输出长度、BS”时，读取[性能skill](.agents/skills/afd-performance/SKILL.md)和[性能协议](docs/performance-protocol.md)，从已核对的环境继续。已有容器/构建可复用，先记录实际身份；只测性能不需要默认新建容器或执行`--force`。
+
+1. 选择与目标模型匹配的场景，填写实际模型、容器、源码/补丁、AISBench版本和精度依据；历史模型手册不是默认配置。原生混部和AFD共用权重、负载及评测接口。
+2. 单点任务先按[单点配置说明](docs/performance-protocol.md#单点任务怎么配置)筛选profile：仅保留指定部署、负载和`batch_sizes`。`run`会遍历profile中的全部BS；它没有`--batch-size`参数。
+3. 先运行`perf_matrix.py plan`和`serve --print`核对预览。AFD在两个终端先F后A；混部只运行`--role mix`。前台服务启动后持续运行是正常状态。端口/PID、真实生成、精度依据和预热核对完成后，再用协议中的服务证据执行`run`。
+4. 配置修改按下表分工。启动、评测都读取同一profile，保存生效配置与每轮结果；框架版本或服务配置变更需重新核对证据。异常按问题库处理。
+
+| 用户参数 / 模式 | 实际修改位置 |
+| --- | --- |
+| 性能API、BS、输出预算 | `aisbench_run.sh perf`修改安装目录下的`vllm_api_stream_chat.py`：`stream=True`、`batch_size=BS`、`max_out_len=OSL`、`request_rate=0`、`generation_kwargs.ignore_eos=True` |
+| 输入/输出长度、总请求数 | 修改`datasets/synthetic/synthetic_config.py`的Input/Output MinValue与MaxValue、RequestCount；请求数与BS分别配置 |
+| 精度API与预算 | `accuracy`单独修改`vllm_api_general_chat.py`，`stream=False`、正常EOS；预算来自`accuracy.max_out_len` |
+| AFD拓扑和服务限制 | profile传参给`afd_serve_A.sh`/`afd_serve_F.sh`：设备、两端rank、context、每DP调度上限、缓存及执行模式 |
+| 原生混部拓扑和服务限制 | profile传参给`mix_serve.sh`：单服务DP/TP/EP、context和缓存；只加载ascend插件，不附加AFD connector |
+
+BS是客户端全局并发，`max_num_seqs`是服务端每DP调度上限；`--context-limit`只做检查，不会扩大已运行服务的context。共享AISBench配置串行修改，模型名/地址与实际服务一致。
+结果读取原生CSV/JSON，保留total/output吞吐、TPOT与TTFT、请求计数及实测长度。核对真实SSE、时延单位和当前服务日志后才接受延迟指标；排队/OOM/失败单列。[性能协议](docs/performance-protocol.md)提供等卡数对照、续跑和汇总方法；自动恢复配置由矩阵执行器负责，单次wrapper保留备份。
 
 ## 目录与运行约定
 
@@ -52,6 +74,7 @@ tests/      不依赖真实 NPU 的回归测试
 | --- | --- | --- | --- |
 | [fetch_whl.sh](scripts/fetch_whl.sh) | 断点续传预取大 wheel，验证大小、ZIP CRC 和包信息 | 可访问下载源的环境 / `bash` | 持久 `.part` 缓存，校验通过才生成完整 wheel；不安装包 |
 | [afd_build_and_compile.sh](scripts/afd_build_and_compile.sh) | 构建 AFD 推理栈：vLLM、vLLM-Ascend、afd-plugin | Ascend 容器 / `bash` | 源码、Python 包、AFD 算子、日志与 build stamp |
+| [apply_ascend_patches.py](scripts/apply_ascend_patches.py) | 核对基线、清单hash并应用固定兼容补丁 | 构建源码环境 / Python标准库 | 修改清单指定的源码，保留现有改动；由场景和构建流程选择 |
 | [afd_preflight.sh](scripts/afd_preflight.sh) | 检查 SSL、动态库和实际 HTTPS 下载通路 | 容器；或宿主机加 `-c` / `bash` | 终端检查项，可选 JSON 报告；单独执行不修复 |
 | [afd_ssl_fix.sh](scripts/afd_ssl_fix.sh) | OpenSSL 冲突的检查、方案预览、隔离修复与撤销 | 容器；或宿主机加 `-c` / `bash` | `apply` 生成独立包装器和 `env.sh`，不覆盖系统库 |
 | [afd_serve_F.sh](scripts/afd_serve_F.sh) | 启动 AFD FFN 角色，先于 Attention 启动 | 已构建的 Ascend 容器 / `bash` | 前台服务；默认卡4–7、端口18010 |
@@ -59,13 +82,18 @@ tests/      不依赖真实 NPU 的回归测试
 | [aisbench_run.sh](scripts/aisbench_run.sh) | GSM8K general_chat精度 / synthetic stream_chat性能 | 可访问目标 API 的环境 / `bash` | 可安装 AISBench，改共享配置/别名，保存配置快照 |
 | [perf_matrix.py](scripts/perf_matrix.py) | 性能矩阵计划、前台启动、已有服务扫点/续跑及等卡数摘要 | 已核对场景的Linux容器 / Python | 不SSH、不自动占卡或停服；串行写AISBench配置并核对后恢复 |
 | [mix_serve.sh](scripts/mix_serve.sh) | 选定TP1/均匀EP场景的原生混部服务 | Ascend容器 / `bash` | 前台启动完整模型，默认关闭prefix caching |
+| [check_topology.py](scripts/check_topology.py) | 校验选定TP1/均匀EP协议的设备和rank配置 | 可读checkpoint配置的环境 / Python标准库 | 只读JSON输出；是启动器/矩阵的共用检查，不验证设备容量 |
 | [check_stream.py](scripts/check_stream.py) / [read_aisbench_perf.py](scripts/read_aisbench_perf.py) | SSE内容chunk观察 / 原生CSV与JSON指标解析 | Python标准库 | probe发短请求；解析须声明当前版本时延单位 |
 | [discover_vllm_model.py](scripts/discover_vllm_model.py) | 发现真实服务端口、模型名和本机权重路径 | 可访问服务的环境 / `python3` | stdout JSON，失败信息在 stderr；不安装或修改服务 |
 | [install_gsm8k.sh](scripts/install_gsm8k.sh) | 校验并部署内置 GSM8K，不联网下载数据 | AISBench 环境 / `bash` | `ais_bench/datasets/gsm8k/`，不同旧数据先备份 |
 | [test_openai_api.sh](scripts/test_openai_api.sh) | OpenAI 兼容模型列表与聊天接口冒烟检查 | 可访问 Attention API 的环境 / `bash` | 回复、finish_reason、usage；不是精度/性能基准 |
 | [afd_prof_run.sh](scripts/afd_prof_run.sh) | 启用 plugin profiler 并启动一个 AFD 角色 | NPU 容器 / `bash` | 必须以 `--serve-script` 指定场景启动器；先 F 后 A；`--print` 只预览 |
 | [prof_env_attn.sh](scripts/prof_env_attn.sh) / [prof_env_ffn.sh](scripts/prof_env_ffn.sh) | 分别设置 A/F profiler 环境 | 实际启动角色的 shell / `source` | 共用 `prof_env.sh`；参数化根目录、schedule，不修改已运行 worker |
+| [prof_env.sh](scripts/prof_env.sh) | 上述两个角色环境入口的共用实现 | 启动角色的shell / `source` | 优先使用角色入口；只导出采集环境，不负责启动或停服 |
 | [parse_profiles.py](scripts/parse_profiles.py) | 离线 analyse、产物和数量检查 | 匹配 torch_npu 的容器 / `python3` | `--check-only` 无 NPU 导入；缺侧/缺产物/空产物/数量不符返回非零 |
+| [summarize_profile.py](scripts/summarize_profile.py) | 选取kernel窗口、逐rank汇总与两组对照 | 离线环境 / Python标准库 | 输出来源/hash及统计；不自动校时，也不把统计直接解释成根因 |
+| [agent_run.py](scripts/agent_run.py) | 管理阶段证据、门禁、attempt和报告 | 本地运行目录 / Python标准库 | 写JSON账本；不执行部署、不替代原始证据核验 |
+| [validate_agent_skills.py](scripts/validate_agent_skills.py) | 检查工具/skill/问题库索引、引用与登记参数 | 本地检查环境 / Python、PyYAML | 只读静态检查；不执行构建或占用NPU |
 | [vllm_build_latest.sh](scripts/vllm_build_latest.sh) | 构建两个上游 main，作为独立对照栈 | 专用 Ascend 容器 / `bash` | 替换当前 Python 的 vLLM/vLLM-Ascend，不装 afd-plugin |
 | [deploy_green_zone_agent.sh](scripts/deploy_green_zone_agent.sh) | 部署 Claude Code 与 inference-toolkit | 绿区 Linux arm64 / root 或有对应写权限 + `bash` | 工具安装、工作区、Claude 配置和持久化 Key；默认还会修改 hosts |
 
@@ -77,10 +105,10 @@ tests/      不依赖真实 NPU 的回归测试
 
 ```bash
 IMAGE='your-local-ascend-image:tag'
-AFD_HOME_NAME=my_afd bash scripts/create_container.sh "$IMAGE" my-afd host
+AFD_HOME_NAME=my_afd bash scripts/create_container.sh "$IMAGE" my-afd host --no-enter
 ```
 
-工具随后位于 `/home/my_afd/shell-utils/`，是真实 Git 工作区。脚本会进入容器；后续终端需要自行进入同一容器，可在工作目录使用下面的快捷入口，也可切换到工具根目录运行仓库命令。
+工具随后位于 `/home/my_afd/shell-utils/`，是真实 Git 工作区。上例初始化完成后返回；后续通过`docker exec -it my-afd bash`进入该容器，可在工作目录使用下面的快捷入口，也可切换到工具根目录运行仓库命令。
 
 所选工作目录还会自动生成三个可执行快捷入口：
 
@@ -164,12 +192,12 @@ bash scripts/afd_serve_A.sh
 
 两端使用匹配的模型、rank 数、connector 地址/端口及上述开关。MXFP8 选项只控制 connector 传输量化，不是模型权重量化，也不改变默认 `KV_CACHE_DTYPE=fp8`。
 
-例如 eager + MXFP8 + gate 在 FFN：
+例如 eager + BF16 + gate 在 FFN：
 
 ```bash
 # 在两个终端分别执行，仍然先 F 后 A
-QUANT_MODE=4 GATE_ON_ATTENTION=false bash scripts/afd_serve_F.sh --enforce-eager
-QUANT_MODE=4 GATE_ON_ATTENTION=false bash scripts/afd_serve_A.sh --enforce-eager
+QUANT_MODE=0 GATE_ON_ATTENTION=false bash scripts/afd_serve_F.sh --enforce-eager
+QUANT_MODE=0 GATE_ON_ATTENTION=false bash scripts/afd_serve_A.sh --enforce-eager
 ```
 
 默认 Attention API 为 `127.0.0.1:18000`，FFN 为18010，connector 为6239。客户端请求只发 Attention；启动命令持续运行是正常现象，需等待 API 就绪后再评测。
@@ -199,7 +227,7 @@ bash scripts/aisbench_run.sh perf --port 18000 \
 
 1. 先从上表按任务选入口，并读取脚本头部，确认运行位置、前提、参数和写入范围。不要用“无参数批量执行所有脚本”来探测功能。
 2. 诊断优先选择专用入口：`afd_preflight.sh --no-net` 检查本地依赖；`afd_ssl_fix.sh check/print` 检查或预览库修复；`discover_vllm_model.py` 发现服务。它们不替代 NPU 实际推理验证。
-3. 自动化时显式指定目录、容器、模型、端口和执行模式，避免交互默认值；A/F 服务要在独立终端/进程启动。创建容器会进入交互 shell，不是只返回容器 ID 的接口。
+3. 自动化时显式指定目录、容器、模型、端口和执行模式，避免交互默认值；A/F服务在独立终端/进程启动，混部启动单项服务。创建容器使用`--no-enter`在初始化后返回，再分别核对容器与服务就绪。
 4. 需要当前 shell 状态时 source `proxy.sh` / `detect_soc.sh` 并检查返回码；不要从另一个 Bash 子进程期待获得环境变量。
 5. 读取 JSON/退出码确认结果，不只匹配“Complete/PASS”字样；接口冒烟的 PASS 不代表最终回答完整、精度或性能达标。代理解析成功也不等于认证转发成功。
 6. 本仓库脚本会在所用环境中操作配置或包；`--force` 会重建源码，`--prepare-only` 会准备和修改评测配置。Key/代理密码通过既有交互或环境提供，不写进文档、提交或对外日志。

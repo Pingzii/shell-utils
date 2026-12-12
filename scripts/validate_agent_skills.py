@@ -21,8 +21,32 @@ def validate(root):
     )
     base = root / ".agents/skills"
     actual = {p.parent.name for p in base.glob("*/SKILL.md")}
-    if actual != set(contract["skills"]) or len(actual) != 7:
-        errors.append("expected exactly the seven declared AFD skills")
+    if (
+        not actual
+        or actual != set(contract["skills"])
+        or len(actual) != len(contract["skills"])
+    ):
+        errors.append(
+            "skill directories must match the declared skill index without duplicates"
+        )
+    scripts = {
+        path.name
+        for path in (root / "scripts").iterdir()
+        if path.is_file() and path.suffix in (".py", ".sh")
+    }
+    registered = set(contract["commands"])
+    for name in sorted(scripts - registered):
+        errors.append("unregistered script: " + name)
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    indexed_scripts = set(re.findall(r"\]\(scripts/([\w.-]+\.(?:sh|py))\)", readme))
+    for name in sorted(scripts - indexed_scripts):
+        errors.append("script missing from README tool index: " + name)
+    skills_guide = (root / "docs/agent-skills.md").read_text(encoding="utf-8")
+    indexed_skills = set(
+        re.findall(r"\.agents/skills/([\w-]+)/SKILL\.md\)", skills_guide)
+    )
+    for name in sorted(actual - indexed_skills):
+        errors.append("skill missing from usage guide: " + name)
     for name in contract["skills"]:
         path = base / name / "SKILL.md"
         if not path.is_file():
@@ -115,7 +139,7 @@ if __name__ == "__main__":
         print("\n".join(issues), file=sys.stderr)
         raise SystemExit(1)
     print(
-        "Seven skills and knowledge base: YAML/UI, issue index, local links, real script paths and declared options OK."
+        "Tool/skill indexes, YAML/UI, issue index, local links, real script paths and declared options OK."
     )
     print(
         "This is static validation, not hardware or autonomous-Agent execution evidence."

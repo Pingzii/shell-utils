@@ -60,6 +60,21 @@ accuracy仍使用general-chat，实际精度预算来自本场景和生效配置
 
 `check_topology.py`做所选协议的本地检查，不导入NPU。单角色启动检查不能证明对端实际配置一致，仍须双端验收。
 
+## 单点任务怎么配置
+
+`perf_matrix.py run`只按命令参数选择部署/负载，随后遍历profile中的所有`batch_sizes`和`repetitions`。用户只要求一个点时，从已填实际身份的完整profile复制新文件，再筛选这三个集合；不要直接拿全矩阵profile启动run，也不要给CLI添加不存在的`--batch-size`参数。
+
+以本页链接的场景为例：
+
+| 用户任务 | deployments仅保留 | workloads仅保留 | batch_sizes |
+| --- | --- | --- | --- |
+| AFD 4A2F、16K/1K、BS128 | `afd-4a2f` | `16k_1k` | `[128]` |
+| AFD 4A2F、128K/1K、BS512 | `afd-4a2f` | `128k_1k` | `[512]` |
+| 8卡混部、128K/1K、BS512 | `mix-8` | `128k_1k` | `[512]` |
+
+设备、context和其他服务参数继续取被选中的profile条目；复核是否适合现场，不从聊天里额外抄一份默认值。`request_multiplier=4`时上述两档分别为每轮512/2048请求；这是本模板的采样策略，不是BS的定义。`repetitions=3`时单点计划应恰好3条，命令预览必须显示对应设备、rank及context。
+原生混部和AFD都用stream_chat及同一synthetic长度/并发定义。切换部署时只将API目标与当前服务对应，版本、模型、图策略、缓存和采样口径保持本次对照约定；6卡AFD对8卡混部不能报告为等卡数收益。
+
 ## 从计划到执行
 
 ```bash
@@ -158,6 +173,7 @@ EXPERIMENT_ROOT/DEPLOYMENT/ISL_OSL/bBATCH/rREPEAT/attempt-0001/
 ```
 
 配置锁防止本工具并行改同一AISBench；原文件在包目录保存受限权限的`.before-sweep`备份。结束时仅恢复仍与本工具已核对指纹一致的文件；出现外部改动则保留原备份并报错，不覆盖他人修改。模型配置的归档副本隐藏字面API凭据，同时记录实际源文件hash。
+直接调用`aisbench_run.sh`则保留修改后的共享配置及`.bak.*`备份，没有矩阵执行器的自动恢复；两种调用方式的归档仍记录实际生效值。
 `summary.csv`逐点包含部署/卡数、ISL/OSL、batch、请求数、repeat、status、total/output token/s、TPOT mean/p50/p90、TTFT、实际长度、容量标记、错误与证据路径；未运行和失败不补零。原始attempt全部保留，汇总采用每个repeat的最新attempt。
 `comparison.json`只配对相同负载、相同并发、相同卡数的AFD/混部，计算中位output吞吐提升和TPOT降低，并保留两侧重复数；重复不足标preliminary，无等卡基线则明确标记。据此分别画吞吐和TPOT曲线，区分同时占优与取舍区间；接近交叉点时补测，不从五个档位直接宣称连续精确边界。
 

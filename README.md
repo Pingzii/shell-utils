@@ -32,7 +32,7 @@
 | 输入/输出长度、总请求数 | 修改`datasets/synthetic/synthetic_config.py`的Input/Output MinValue与MaxValue、RequestCount；请求数与BS分别配置 |
 | 精度API与预算 | `accuracy`单独修改`vllm_api_general_chat.py`，`stream=False`、正常EOS；预算来自`accuracy.max_out_len` |
 | AFD拓扑和服务限制 | profile传参给`afd_serve_A.sh`/`afd_serve_F.sh`：设备、两端rank、context、每DP调度上限、缓存及执行模式 |
-| 原生混部拓扑和服务限制 | profile传参给`mix_serve.sh`：单服务DP/TP/EP、context和缓存；只加载ascend插件，不附加AFD connector |
+| 原生混部拓扑和服务限制 | profile传参给`mix_serve.sh`：单服务DP/TP/EP、context和缓存；加载Ascend原生插件集合（含模型注册），不加载afd、不附加AFD connector |
 
 BS是客户端全局并发，`max_num_seqs`是服务端每DP调度上限；`--context-limit`只做检查，不会扩大已运行服务的context。共享AISBench配置串行修改，模型名/地址与实际服务一致。
 结果读取原生CSV/JSON，保留total/output吞吐、TPOT与TTFT、请求计数及实测长度。核对真实SSE、时延单位和当前服务日志后才接受延迟指标；排队/OOM/失败单列。[性能协议](docs/performance-protocol.md)提供等卡数对照、续跑和汇总方法；自动恢复配置由矩阵执行器负责，单次wrapper保留备份。

@@ -35,7 +35,7 @@
 
 ## 三、工具怎么用及怎么检查配置
 
-先执行`perf_matrix.py plan`和`serve --print`，核对完整矩阵及每个部署的实际启动参数。AFD先F后A；原生用mix_serve.sh，只加载ascend，不附加AFD connector。
+先执行`perf_matrix.py plan`和`serve --print`，核对完整矩阵及每个部署的实际启动参数。AFD先F后A；原生用mix_serve.sh，加载Ascend原生插件集合（含模型注册），不加载afd、不附加AFD connector。
 
 | 配置 | 本轮必须实际生效 |
 | --- | --- |

@@ -24,7 +24,9 @@ case "${ENFORCE_EAGER:-0}" in
     *) echo 'ENFORCE_EAGER must be 0 or 1' >&2; exit 2 ;;
 esac
 export ASCEND_RT_VISIBLE_DEVICES="$MIX_DEVICES"
-export VLLM_PLUGINS=ascend
+# VLLM_PLUGINS filters entry-point names in both platform and general groups.
+# The platform alone does not register native Ascend model implementations.
+export VLLM_PLUGINS="ascend,ascend_model,ascend_kv_connector,ascend_service_profiling"
 export PYTHONUNBUFFERED=1
 export VLLM_USE_V1=1
 export PYTORCH_NPU_ALLOC_CONF="expandable_segments:False"

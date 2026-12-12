@@ -36,6 +36,7 @@
 | 报错、根因候选、修复和复验历史 | [问题库及模板](../knowledge-base/README.md) |
 | 工具支持的调用参数 | [脚本参数登记](agent-script-contracts.json)；实际实现是脚本源码 |
 | 已做/未做的验证与已知缺口 | [本地验证记录](agent-skills-validation.md)、[能力映射](agent-capabilities.md) |
+| AFD与原生混部小闭环实跑反馈 | [2026-12-12报告复核](reviews/2026-12-12-green-skill-validation-review.md)：工具修复、统计口径及待补证据 |
 
 ## 其他专题与历史资料
 

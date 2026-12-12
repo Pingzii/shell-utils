@@ -91,7 +91,7 @@ python3 scripts/perf_matrix.py serve --profile "$PROFILE" \
 python3 scripts/perf_matrix.py serve --profile "$PROFILE" \
   --deployment afd-2a2f --workload 8k_1k --role attention
 
-# 普通混部选择单服务role= mix，所选脚本只启用ascend插件
+# 普通混部选择单服务role=mix，启用Ascend原生插件集合，不加载afd
 python3 scripts/perf_matrix.py serve --profile "$PROFILE" \
   --deployment mix-4 --workload 8k_1k --role mix --print
 ```
@@ -124,6 +124,10 @@ python3 scripts/check_stream.py --host "$API_HOST" --port "$API_PORT" \
 ```
 
 混部使用单个role=mix；PID必须是当前API监听进程或其启动祖先，不是同名随机进程。按当前版本确认CSV单位，模板里的`s`不自动成为设备事实。工具核对进程/端口和日志，精度/热身证据仍由Agent核验，布尔值不替代原始证据。
+
+`VLLM_PLUGINS`按entry-point名称选择平台和通用插件，不是只选硬件平台。混部启动器显式包含`ascend,ascend_model,ascend_kv_connector,ascend_service_profiling`，身份检查要求平台与模型注册均存在、仅允许Ascend原生entry points且不含`afd`。不能改回单独`ascend`；症状与版本依据见[KB-024](../knowledge-base/KB-024-native-model-plugin.md)。
+
+`kv_tokens_per_replica`未知时用`null`；已知时必须是**每个独立KV副本一个正整数**的非空JSON列表。TP1混部DP8对应8项，4A4F的Attention DP4对应4项，不能填合计或单个标量。该字段在请求前校验，详见[KB-025](../knowledge-base/KB-025-kv-capacity-evidence.md)。
 
 ```bash
 # 仅扫描已经启动、属于本轮的一个部署/负载；不自动SSH、构建、占卡或停模型
@@ -161,6 +165,8 @@ run会先检查`ss -ltnpH`能否执行，再核对服务监听归属；依赖缺
 这是忽略碎片、异构池和调度的估算，不是准入保证。记录running/waiting、抢占与负载分布，缺日志则容量UNKNOWN。目标并发超过估计值标QUEUED_ESTIMATE；该点仍可用于用户侧吞吐/TPOT比较，但不能解释为相同物理decode batch或纯kernel成本。OOM、超时与失败保留状态，不填零吞吐。
 
 ## 产物与比较
+
+`summary.csv`导出各轮已解析的TTFT/TPOT/E2EL mean/p50/p90、请求计数和输入/输出长度范围；缺失分位数保持空值，不用其他轮次补齐。跨轮聚合时说明是“每轮mean的中位数”还是“每轮p50的中位数”，两者均不等于合并所有请求后重新计算的分位数。完整蓝区交接包仍按[正式任务](afd-vs-mixed-performance-task.md)补配置身份、时间和失败历史，不将summary称作全字段自动导出器。
 
 ```text
 EXPERIMENT_ROOT/profile.json

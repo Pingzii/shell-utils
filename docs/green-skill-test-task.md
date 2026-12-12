@@ -65,7 +65,7 @@
 - 先运行AFD，在两个持久终端先F后A，不等待F完整建组才启A。核对4/4 rank、设备、端口、模型及两端配置；保存准确PID/starttime/命令指纹和角色日志。
 - API Ready后执行真实chat及SSE probe，检查非空最终回答、worker存活和当前API归属。单次/v1/models 200不能代替生成验收。
 - AFD精度/性能完成后，温和停止本次拥有的A/F进程，确认端口和资源释放，再以mix_serve.sh启动原生8卡服务。
-- 核对原生服务只加载ascend插件，无AFD additional-config/connector；它是单个完整模型服务，可能包含多个OS进程。输入/输出和AISBench接口与AFD保持同一口径。
+- 核对原生服务加载Ascend原生插件集合（含模型注册）、不加载afd，无AFD additional-config/connector；它是单个完整模型服务，可能包含多个OS进程。输入/输出和AISBench接口与AFD保持同一口径。
 - 输出：两种部署各自的启动命令、实际生效配置、PID/日志、真实请求与服务证据JSON。精度/热身等字段必须依据实际结果填写，不先把示例布尔值全设true。
 
 ## 任务4：afd-accuracy——精度与API隔离

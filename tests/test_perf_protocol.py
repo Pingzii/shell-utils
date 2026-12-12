@@ -69,6 +69,33 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(matrix.capacity([100, 100], 30, 20), 4)
         self.assertIsNone(matrix.capacity(None, 30, 20))
 
+    def test_kv_capacity_rejects_scalar_empty_and_noninteger_evidence(self):
+        for invalid in (425204, "425204", [], [0], [-1], [True], [1.5], ["425204"]):
+            with self.subTest(value=invalid):
+                with self.assertRaisesRegex(ValueError, "kv_tokens_per_replica"):
+                    matrix.capacity(invalid, 30, 20)
+
+    def test_bad_kv_evidence_is_rejected_before_touching_the_service(self):
+        data = matrix.profile(ROOT / "scenarios/deepseek-v4-flash-perf.example.json")
+        workload = data["workloads"][0]
+        for deployment_id, replica_count in (("afd-4a4f", 4), ("mix-8", 8)):
+            deployment = next(
+                item for item in data["deployments"] if item["id"] == deployment_id
+            )
+            for invalid in (425204, [425204] * (replica_count - 1)):
+                with self.subTest(deployment=deployment_id, value=invalid):
+                    with mock.patch.object(matrix, "process_identity") as current:
+                        with self.assertRaisesRegex(
+                            ValueError, "kv_tokens_per_replica"
+                        ):
+                            matrix.verify_identity(
+                                {"kv_tokens_per_replica": invalid},
+                                data,
+                                deployment,
+                                workload,
+                            )
+                        current.assert_not_called()
+
     def test_missing_or_broken_socket_inspector_reports_the_dependency(self):
         with (
             mock.patch.object(matrix.shutil, "which", return_value=None),
@@ -152,6 +179,17 @@ class ProtocolTests(unittest.TestCase):
             metrics = dict(
                 output_token_throughput=100 if point["kind"] == "mix" else 120,
                 tpot_mean_ms=10 if point["kind"] == "mix" else 8,
+                ttft_p50_ms=95,
+                ttft_p90_ms=115,
+                e2el_mean_ms=20560,
+                e2el_p50_ms=20500,
+                e2el_p90_ms=20600,
+                request_count=128,
+                success_requests=128,
+                input_tokens_min=8372,
+                input_tokens_max=8372,
+                output_tokens_min=1024,
+                output_tokens_max=1024,
             )
             matrix.save(
                 directory / "case.json",
@@ -174,6 +212,17 @@ class ProtocolTests(unittest.TestCase):
         missing = next(row for row in comparison if row["deployment"] == "afd-4a2f")
         self.assertEqual(missing["status"], "no_equal_card_baseline")
         self.assertIn("not_run", (output / "summary.csv").read_text(encoding="utf-8"))
+        with (output / "summary.csv").open(encoding="utf-8", newline="") as handle:
+            rows = list(csv.DictReader(handle))
+        observed = next(row for row in rows if row["deployment"] == "mix-4")
+        self.assertEqual(observed["ttft_p50_ms"], "95")
+        self.assertEqual(observed["ttft_p90_ms"], "115")
+        self.assertEqual(observed["e2el_p50_ms"], "20500")
+        self.assertEqual(observed["e2el_p90_ms"], "20600")
+        self.assertEqual(observed["request_count"], "128")
+        self.assertEqual(observed["input_tokens_min"], "8372")
+        self.assertEqual(observed["output_tokens_max"], "1024")
+        self.assertEqual(observed["tpot_p90_ms"], "")
 
 
 class NativeResultTests(unittest.TestCase):
@@ -387,7 +436,10 @@ class NativeResultTests(unittest.TestCase):
             numeric_csv_latency_unit="s",
             processes=[dict(identity, role="mix")],
         )
-        environment = {"ASCEND_RT_VISIBLE_DEVICES": "0,1,2,3", "VLLM_PLUGINS": "ascend"}
+        environment = {
+            "ASCEND_RT_VISIBLE_DEVICES": "0,1,2,3",
+            "VLLM_PLUGINS": "ascend,ascend_model,ascend_kv_connector,ascend_service_profiling",
+        }
         with (
             mock.patch.object(matrix, "process_identity") as current,
             mock.patch.object(matrix, "process_environment", return_value=environment),
@@ -395,6 +447,21 @@ class NativeResultTests(unittest.TestCase):
         ):
             current.return_value = identity, "\0".join(argv).encode()
             matrix.verify_identity(evidence, data, deployment, workload)
+            evidence["kv_tokens_per_replica"] = [425204] * 4
+            matrix.verify_identity(evidence, data, deployment, workload)
+            environment["VLLM_PLUGINS"] = "ascend_model,ascend"
+            matrix.verify_identity(evidence, data, deployment, workload)
+            for plugins in (
+                "ascend",
+                "ascend, ascend_model",
+                "ascend,ascend_model,afd",
+                "ascend,ascend_model,other",
+            ):
+                environment["VLLM_PLUGINS"] = plugins
+                with self.subTest(plugins=plugins):
+                    with self.assertRaisesRegex(ValueError, "native plugins"):
+                        matrix.verify_identity(evidence, data, deployment, workload)
+            environment["VLLM_PLUGINS"] = "ascend,ascend_model"
             argv[argv.index("--max-model-len") + 1] = "9216"
             current.return_value = identity, "\0".join(argv).encode()
             with self.assertRaisesRegex(ValueError, "options differ"):
@@ -540,7 +607,10 @@ class LaunchTests(unittest.TestCase):
             if os.name == "nt":
                 bin_path = "/" + bin_path[0].lower() + bin_path[2:]
             for script, plugins in (
-                ("mix_serve.sh", "ascend"),
+                (
+                    "mix_serve.sh",
+                    "ascend,ascend_model,ascend_kv_connector,ascend_service_profiling",
+                ),
                 ("afd_serve_A.sh", "ascend,afd"),
                 ("afd_serve_F.sh", "ascend,afd"),
             ):

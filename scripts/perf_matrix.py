@@ -156,6 +156,17 @@ def process_environment(pid):
 
 
 def verify_identity(evidence, data, deployment, workload):
+    kv_tokens = evidence.get("kv_tokens_per_replica")
+    validate_kv_tokens(kv_tokens)
+    kv_replicas = len(
+        deployment["attention_devices"]
+        if deployment["kind"] == "afd"
+        else deployment["devices"]
+    )
+    if kv_tokens is not None and len(kv_tokens) != kv_replicas:
+        raise ValueError(
+            "kv_tokens_per_replica must contain one capacity per independent KV replica"
+        )
     expected = (
         deployment["id"],
         workload["id"],
@@ -208,9 +219,26 @@ def verify_identity(evidence, data, deployment, workload):
             raise ValueError(
                 "observed service devices differ from the selected topology"
             )
-        if environment.get("VLLM_PLUGINS") != (
-            "ascend" if deployment["kind"] == "mix" else "ascend,afd"
-        ):
+        plugins = {
+            name for name in environment.get("VLLM_PLUGINS", "").split(",") if name
+        }
+        native_plugins = {
+            "ascend",
+            "ascend_model",
+            "ascend_model_loader",
+            "ascend_kv_connector",
+            "ascend_service_profiling",
+        }
+        if deployment["kind"] == "mix":
+            if (
+                not {"ascend", "ascend_model"} <= plugins
+                or not plugins <= native_plugins
+            ):
+                raise ValueError(
+                    "native plugins must include ascend and ascend_model; "
+                    "only Ascend entry points are allowed, without afd"
+                )
+        elif plugins != {"ascend", "afd"}:
             raise ValueError("observed plugins differ from the selected deployment")
         if any(
             environment.get(name, "0").lower() not in ("0", "false", "")
@@ -314,8 +342,20 @@ def verify_identity(evidence, data, deployment, workload):
         raise ValueError("expected launcher is not the current API listener/ancestor")
 
 
+def validate_kv_tokens(tokens_per_replica):
+    if tokens_per_replica is None:
+        return
+    if not isinstance(tokens_per_replica, list) or not tokens_per_replica:
+        raise ValueError(
+            "kv_tokens_per_replica must be null or a nonempty list of positive integers"
+        )
+    for value in tokens_per_replica:
+        positive(value, "kv_tokens_per_replica entry")
+
+
 def capacity(tokens_per_replica, input_len, output_len):
-    if not tokens_per_replica:
+    validate_kv_tokens(tokens_per_replica)
+    if tokens_per_replica is None:
         return None
     return sum(
         positive(value, "KV tokens per independent replica") // (input_len + output_len)
@@ -787,12 +827,23 @@ def summarize(root, output):
             "total_token_throughput",
             "output_token_throughput",
             "ttft_mean_ms",
+            "ttft_p50_ms",
+            "ttft_p90_ms",
             "tpot_mean_ms",
             "tpot_p50_ms",
             "tpot_p90_ms",
+            "e2el_mean_ms",
+            "e2el_p50_ms",
+            "e2el_p90_ms",
+            "request_count",
+            "success_requests",
             "failed_requests",
             "input_tokens_mean",
+            "input_tokens_min",
+            "input_tokens_max",
             "output_tokens_mean",
+            "output_tokens_min",
+            "output_tokens_max",
         ):
             row[field] = record.get("metrics", {}).get(field)
         rows.append(row)

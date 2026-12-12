@@ -175,7 +175,7 @@ EXPERIMENT_ROOT/DEPLOYMENT/ISL_OSL/bBATCH/rREPEAT/attempt-0001/
 配置锁防止本工具并行改同一AISBench；原文件在包目录保存受限权限的`.before-sweep`备份。结束时仅恢复仍与本工具已核对指纹一致的文件；出现外部改动则保留原备份并报错，不覆盖他人修改。模型配置的归档副本隐藏字面API凭据，同时记录实际源文件hash。
 直接调用`aisbench_run.sh`则保留修改后的共享配置及`.bak.*`备份，没有矩阵执行器的自动恢复；两种调用方式的归档仍记录实际生效值。
 `summary.csv`逐点包含部署/卡数、ISL/OSL、batch、请求数、repeat、status、total/output token/s、TPOT mean/p50/p90、TTFT、实际长度、容量标记、错误与证据路径；未运行和失败不补零。原始attempt全部保留，汇总采用每个repeat的最新attempt。
-`comparison.json`只配对相同负载、相同并发、相同卡数的AFD/混部，计算中位output吞吐提升和TPOT降低，并保留两侧重复数；重复不足标preliminary，无等卡基线则明确标记。据此分别画吞吐和TPOT曲线，区分同时占优与取舍区间；接近交叉点时补测，不从五个档位直接宣称连续精确边界。
+`comparison.json`只配对相同负载、相同并发、相同卡数的AFD/混部，计算中位output吞吐提升和TPOT降低，并保留两侧重复数；重复不足标preliminary，无等卡基线则明确标记。本次[正式性能任务](afd-vs-mixed-performance-task.md)由绿区回传逐轮表、逐点表和实际配置，蓝区据此分别画吞吐与TPOT曲线并分析优势区间。现有summary字段不足完整交接时，从case/profile及原生结果补齐，不能只给绿区路径；具体列名、行数和分批复制方式按任务中的回传协议执行。
 
 ## 参考与验收边界
 

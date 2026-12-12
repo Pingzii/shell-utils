@@ -5,7 +5,7 @@
 1. 相同输入/输出负载下，AFD和原生混部分别在哪些全局BS点占优，优势区间如何随AFD拓扑变化？
 2. 相同负载、相同BS、相同总卡数时，两者的吞吐和TPOT分别相差多少？
 
-本任务是正式性能实验，与[整套skill实跑验收](green-skill-test-task.md)分开。优先复用已验收容器/构建，核对实际身份；不为跑矩阵默认重建环境。先读README性能入口、afd-serve/afd-accuracy/afd-performance及[性能协议](performance-protocol.md)，遇错按问题库处理。请实际执行并交付数据、图表和结论，不只返回计划。
+本任务是正式性能实验，与[整套skill实跑验收](green-skill-test-task.md)分开。**绿区负责实际测量、核验和回传结构化表格；蓝区负责画图、优势区间及交叉位置分析。绿区不承担绘图任务。** 优先复用已验收容器/构建，核对实际身份；不为跑矩阵默认重建环境。先读README性能入口、afd-serve/afd-accuracy/afd-performance及[性能协议](performance-protocol.md)，遇错按问题库处理。请实际执行并按下文交付数据，不只返回计划、截图或绿区目录路径。
 
 ## 一、实验矩阵与配对
 
@@ -22,7 +22,7 @@
 
 完整计划为6种部署×3种负载×5个BS=90个参数点，3次重复共270个正式run，热身另计。这是计划规模，不预先假设所有点都能部署或跑完。
 
-等卡数比较：2A2F对4卡混部；6A2F和4A4F分别对同一组8卡混部。当前256专家、TP1、均匀EP协议不包含6卡混部，因此4A2F保留自身曲线及吞吐/卡，跨卡数比较须标明资源差异。这不代表所有模型或EP实现都永久不支持6卡。
+等卡数比较：2A2F对4卡混部；6A2F和4A4F分别对同一组8卡混部。当前256专家、TP1、均匀EP协议不包含6卡混部，因此4A2F仍回传全部BS的数据及卡数，供蓝区单独展示；跨卡数比较须标明资源差异。这不代表所有模型或EP实现都永久不支持6卡。
 
 ## 二、固定条件与执行准备
 
@@ -79,19 +79,66 @@ python3 scripts/perf_matrix.py summary --root "$EXPERIMENT_ROOT" --output "$NEW_
 OOM、超时、失败请求和配置错误分别记录。run在失败时停止当前部署/负载子矩阵；不能声称它会自动跳过故障继续全部BS。先保存首次错误、检查服务健康，再按问题库及本次授权修复/复测，避免对同一容量失败无限resume。
 其他可行部署/负载可以继续。需要筛选可运行BS时另建profile/root，保留与主矩阵的关联；未实际测的点保留not_run/blocked原因，不能静默删点、降输入/输出或换权重后继续称同一实验。
 
-## 六、最终分析必须回答什么
+## 六、绿区汇总的口径
 
-- 主吞吐指标为output token/s，total token/s另列；不同输入长度分图，不把不同负载的total吞吐直接混成同一收益。
-- 每种负载分别画“BS—output吞吐”和“BS—TPOT”曲线，保留所有AFD拓扑和4/8卡混部，展示原始重复及范围；误差范围注明是观测范围，不冒充置信区间。
-- 等卡数、同负载、同BS逐点计算：吞吐提升=(AFD/混部-1)×100%；TPOT降低=(1-AFD/混部)×100%。按3次吞吐中位及3次TPOT均值的中位比较，同时保留每轮TPOT mean/p50/p90。
-- 每组采样点分为AFD同时占优、混部同时占优、吞吐/时延取舍或差异待确认。吞吐高但TPOT也高时保留取舍，不能擅自替用户设置TPOT门槛后宣布胜负。
-- 对每种负载、每个等卡数组，总结观测到的优势BS集合、交叉落在哪两个已测BS之间，以及哪种AFD拓扑更合适。不要从5档BS推导连续精确边界。
-- 重复范围重叠、方向不稳定或接近交叉处，先标证据不足；需要更多重复/中间BS时另建补测profile/root，保留主矩阵。3次齐全仅表示数据完整，不等于统计显著。
-- 没有等卡数数据、基线未完成和拓扑结构无对应基线要分别说明；以case/summary原始状态核对，不能只读comparison.json标签。4A2F可展示吞吐/卡及TPOT，不能冒充等6卡收益。
+- 性能表同时保留output token/s和total token/s，两者不混用；每轮TTFT/TPOT/E2EL统一回传毫秒，并记录原生报告的单位及转换依据。
+- 逐点汇总仅使用成功且验收有效的正式重复。吞吐取重复中位数并保留min/max；TPOT主值取“各轮TPOT均值的中位数”，保留min/max。每轮请求级p50/p90另外保留，不能将三个p90求平均后称作全体请求p90。
+- 保留3个正式重复的逐轮数据，不能只回中位数、最好一轮、最佳BS或峰值。热身不计入正式表，失败重试不重复计作新的独立repeat。
+- 重复不足时保留实际数量和incomplete状态；失败/阻塞/未测保留行和原因，指标未知留空，不填零，也不根据相邻BS插值补齐。
+- 可保留工具生成的summary.csv、comparison.json，但最终必须带回下文完整字段。当前summary.csv并不包含全部版本、成功数、实际长度边界、E2EL和时间字段；需从case.json、冻结profile、服务证据及原生CSV/JSON补齐导出，不能声称现有summary自动包含所有字段。
 
-## 七、交付与结束
+## 七、必须带回蓝区的表格与配置
 
-交付总报告、summary.csv、comparison.json、上述曲线和原始产物索引。每轮保留版本/profile、有效AISBench配置、客户端与对应API日志、实际tokens、请求计数、起止时间、HBM及容量标记。
-报告明确哪些点已完成、失败、阻塞或未运行，哪些曲线有完整重复，哪些结论需要补测。遇到说明书/脚本问题按问题库模板保存首次错误、定位依据、最小修复diff与复验结果，并更新相关索引。
+回传包至少包含以下文件。性能数据用UTF-8 CSV，数字不带千分位或单位后缀，不提前舍入成整数；缺失值留空并有状态/原因。单元格中的错误摘要保持单行，完整日志在绿区留存。
 
-本任务正式跑分全程不启用profiling。若需要解释某个交叉点，另建已测点的profiling任务，保持真实采样窗口及对应负载，不让profiler-on数据进入本次吞吐基线。结束时清理本次拥有的服务并记录退出/资源状态，不触碰其他任务。
+| 文件 | 粒度与用途 |
+| --- | --- |
+| `runs.csv` | 每个计划的“部署×负载×BS×repeat”一行，记录所选实际attempt；完整主矩阵应有270行，包含未完成状态。这是蓝区复核波动与重算统计的基础。 |
+| `points.csv` | 每个“部署×负载×BS”一行，主矩阵90行，包含有效重复数、统计值和完整性状态；用于蓝区按BS画线。 |
+| `configs.json` | 实际版本、模型/配置、调度与计时口径，以及CSV行数/单位/关联信息；不能只给配置文件在绿区的路径。 |
+| `failures.csv` | 实际失败attempt、阻塞原因和说明书/脚本问题清单；保留此前失败后重试成功的记录。没有问题时也返回表头并说明0行。 |
+
+### runs.csv必需字段
+
+| 字段组 | 列名 |
+| --- | --- |
+| 身份与计划 | `experiment_id, config_id, workload_id, deployment_id, kind, total_cards, input_len_requested, output_len_requested, batch_size, repeat, attempt, status` |
+| 请求计数 | `planned_request_count, request_count, success_requests, failed_requests`，分别表示计划与原生报告实际值 |
+| 实际长度 | `input_tokens_mean, input_tokens_min, input_tokens_max, output_tokens_mean, output_tokens_min, output_tokens_max` |
+| 性能，吞吐token/s、时延ms | `output_token_throughput, total_token_throughput, ttft_mean_ms, tpot_mean_ms, tpot_p50_ms, tpot_p90_ms, e2el_mean_ms` |
+| 时序与质量 | `started_at, finished_at, capacity_label, error, evidence_id`；时间含时区，容量可为UNKNOWN/QUEUED_ESTIMATE/WITHIN_ESTIMATE |
+
+kind使用afd/mix，BS是全局并发。status区分passed/failed/interrupted/blocked/not_run，不能把未发请求的点伪装成成功。同一实验内以`deployment_id + workload_id + batch_size + repeat`唯一定位一行，重试只保留选定attempt进入本表，旧失败保留在failures.csv及原始产物中。若多root补测或有效构建变化，用不同experiment_id并保留关联，不能直接混成同一批重复。
+
+### points.csv必需字段
+
+| 字段组 | 列名 |
+| --- | --- |
+| 分组身份 | `experiment_id, config_id, workload_id, deployment_id, kind, total_cards, input_len_requested, output_len_requested, batch_size` |
+| 完整性 | `planned_repeats, valid_repeats, status`；只有要求的重复全部有效才是complete，其余注明incomplete/blocked/not_run及原因 |
+| 吞吐统计 | `output_token_throughput_median, output_token_throughput_min, output_token_throughput_max, total_token_throughput_median, total_token_throughput_min, total_token_throughput_max` |
+| TPOT统计 | `tpot_mean_ms_median, tpot_mean_ms_min, tpot_mean_ms_max`；这里统计的是各轮均值，不是将所有请求混在一起求的分位数 |
+| 数据质量 | `capacity_label, error`；容量/排队状态在重复间变化时明确标注，不选其中一轮代表全部 |
+
+90个点均保留，包括4A2F和不成功的点。取中位数时不使用失败或未通过验收的测量；没有有效重复则统计列为空。
+
+### configs.json和failures.csv
+
+configs.json带回冻结profile的内容及hash，并按experiment_id/config_id关联实际观测：模型与checkpoint身份；shell-utils、vLLM、vLLM-Ascend、afd-plugin、AISBench版本/源码及补丁；CANN/torch/torch_npu；设备、DP/TP/EP、A/F rank、context、每DP max_num_seqs、MBT、图模式/桶、缓存、DBO、传输及模型/KV量化配置。另记录热身/重复顺序、实际CSV阶段与原始单位、精度依据及每个交付文件的行数/字段/缺失原因。配置意图和实际生效值分开，未知项如实记录。
+同一config_id须指向同一模型/构建/生效服务配置，PID变化另由每轮evidence_id追溯。CSV列必须齐全，当前版本未提供的指标留空并在配置中说明，不能编造p50/p90或版本值。
+
+failures.csv至少包含`experiment_id, config_id, workload_id, deployment_id, batch_size, repeat, attempt, status, error_category, error, action, retest_result, evidence_id`。错误类别按证据填写，不把未确认假设写成根因。
+
+evidence_id在配置或单独产物索引中映射到原生结果、case.json、配置快照及日志的相对路径和hash。这些原件在绿区持久保留；允许携带文件时，建议附小体积原生CSV/JSON及case/配置副本，完整大日志按需提供。不要只返回无法在蓝区访问的路径作为全部交付。
+
+## 八、回传方式、蓝区职责与结束
+
+能携带文件时，把上述CSV和JSON组成一个交付包带回；没有自动传文件通道时，在绿区对话中分批打印可复制的CSV代码块及configs.json，供用户复制/保存给蓝区。逐轮和逐点表可按8K/16K/128K分别拆成3份，例如runs_16k_1k.csv、points_16k_1k.csv。代码块外标明文件名、批次i/n、数据行数和结束标记，每批带表头；不要把这些说明混进CSV内容。完整矩阵每种负载对应90条逐轮行和30条逐点行。不能只回截图、路径或几项平均值。
+
+每完成一种负载可先回传该部分及未完成清单；所有部分使用相同字段和单位。回传前核对关联键唯一、逐点统计能由逐轮表重算、成功数/长度符合约定，去掉凭据和带认证信息的URL；必要的私有身份用一致别名处理，保留数据关联。
+
+蓝区负责以BS为横轴、吞吐为纵轴，按8K/1K、16K/1K、128K/1K分3张主图，包含4条AFD和2条混部曲线，并按需配TPOT图。利用回传数据比较“同BS的吞吐/TPOT差距”和“同目标吞吐所需的最小已测BS差距”；两档之间的交叉先报区间，再决定补测。等卡数收益、资源差异、观测波动和不完整点分别说明。
+
+绿区简短交接报告只写采集覆盖、失败/阻塞/未运行、数据口径和复验情况，不要求绘图或先判定优势区间。遇到说明书/脚本问题按问题库模板保留首次错误、定位依据、最小修复diff与复验结果，并更新相关索引。
+
+本任务正式跑分全程不启用profiling。需要解释交叉点时由蓝区提出独立采集任务，profiler-on数据不进入本次吞吐基线。结束时清理本次拥有的服务并记录退出/资源状态，不触碰其他任务。

@@ -112,3 +112,4 @@
 - 新增[整套skill实跑任务](green-skill-test-task.md)与[正式AFD/混部性能任务](afd-vs-mixed-performance-task.md)，分别定位小范围功能闭环和完整BS优势区间测量；README及任务导航已登记，静态引用检查覆盖两份文件。
 - 正式任务按现有profile做只读plan，核对90个参数组合、270条重复及请求数=4×全局BS；任务中的Bash示例语法检查、索引/引用检查和变更校验器Ruff通过。
 - 本轮只交付并检查任务说明，未执行绿区模型、精度、性能或profiling，不将任务计划计作已完成设备测试。
+- 按用户分工更新正式任务：绿区仅采集/核验并回传runs.csv、points.csv、configs.json及failures.csv，蓝区负责绘图和区间分析。字段来源逐项对照case/profile及原生指标解析器；明确现有summary并不自动导出全部交接字段。本轮检查的是文档与字段来源，没有新增或验证完整交接包导出器。

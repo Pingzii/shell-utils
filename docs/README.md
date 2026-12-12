@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 从环境到验收的完整任务 | [afd-e2e](../.agents/skills/afd-e2e/SKILL.md) | [加载与编排](agent-skills.md)、[运行记录契约](../.agents/skills/afd-e2e/references/run-contract.md) |
 | 验证整套skill与脚本是否可用 | [绿区实跑任务](green-skill-test-task.md) | 从容器到profiling逐阶段取证，实际问题回写问题库 |
-| 正式比较AFD与混部的BS优势区间 | [完整性能任务](afd-vs-mixed-performance-task.md) | 三负载×部署×五档BS，等卡数吞吐/TPOT及交叉区间 |
+| 正式比较AFD与混部的BS优势区间 | [完整性能任务](afd-vs-mixed-performance-task.md) | 绿区回传逐轮/逐点表及配置，蓝区画BS曲线、比较等卡数吞吐/TPOT |
 | 新建或复用容器 | [afd-container](../.agents/skills/afd-container/SKILL.md) | [能力与副作用](agent-capabilities.md)；create_container的真实参数和镜像/挂载条件 |
 | 构建或复用已有安装 | [afd-build](../.agents/skills/afd-build/SKILL.md) | [SSL预检](afd_preflight.md)、[wheel恢复](wheel_download.md)、[最新栈对照](vllm_build_latest.md) |
 | 启动AFD或原生混部 | [afd-serve](../.agents/skills/afd-serve/SKILL.md) | [场景与启动器](scenario-contract.md)、[性能部署协议](performance-protocol.md) |

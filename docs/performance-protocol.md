@@ -146,6 +146,7 @@ python3 scripts/perf_matrix.py summary --root "$EXPERIMENT_ROOT" --output "$NEW_
 
 每次只处理已确认的部署和负载；默认run完成该部署/负载所有repeat。需要交错部署顺序时用`--repeat`分批执行，切换前温和停止自己的旧服务并重新核对身份/热身；`--resume`只跳过已经通过的点。每点请求数=C×request_multiplier，本模板为4C，不把请求数当并发。
 新profile或源码/服务实质改变使用新实验root。脚本在本机容器内使用`/proc`和`ss`核对身份；不同命名空间/远端客户端不能靠伪造PID通过。
+run会先检查`ss -ltnpH`能否执行，再核对服务监听归属；依赖缺失/损坏不能解释为服务必然不健康。按已有授权安装必要包并复验，处理方式见[KB-023](../knowledge-base/KB-023-missing-ss.md)。
 解析器只支持已说明的原生CSV/common JSON成对格式，缺列、阶段不符或多份报告时停止并保留原件，不抓日志中的第一个数字。无法识别的新版本先补适配再继续。
 
 ## KV容量与排队

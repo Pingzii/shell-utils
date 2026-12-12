@@ -48,6 +48,7 @@ rg -n -F '| 阶段 | P7' knowledge-base
 | KB-020 | P6 | 性能突变、total/output、热身、中位数、TTFT | reference | [性能比较口径不一致](KB-020-performance-comparison.md) |
 | KB-021 | P6 | stream=False、general_chat、TTFT、TPOT、无POST、prefix caching | confirmed | [流式性能与服务身份的证据](KB-021-streaming-perf-evidence.md) |
 | KB-022 | P1/P3 | host-UVA、507035、HostRegister、Engram、HOST_UVA_BROKEN | reference | [宿主内存设备访问检查失败](KB-022-host-uva.md) |
+| KB-023 | P3/P6 | ss、iproute、iproute2、expected launcher、listener/ancestor | confirmed | [缺少ss导致服务身份误判](KB-023-missing-ss.md) |
 
 ## 持续更新
 

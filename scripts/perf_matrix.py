@@ -462,6 +462,33 @@ def hbm_snapshot(target):
     return result
 
 
+def check_socket_inspection():
+    """Fail explicitly on a missing/broken inspector, before comparing service ownership."""
+    executable = shutil.which("ss")
+    if executable is None:
+        raise ValueError(
+            "required socket inspection command 'ss' is missing from this container's PATH; "
+            "install iproute (RPM-based) or iproute2 (Debian-based), verify ss -ltnpH, and retry"
+        )
+    try:
+        result = subprocess.run(
+            [executable, "-ltnpH"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError(
+            "socket inspection command 'ss' could not execute; check the installed tool, libraries and timeout"
+        ) from exc
+    if result.returncode:
+        raise ValueError(
+            f"socket inspection command 'ss' exited {result.returncode}; repair this dependency before checking service ownership"
+        )
+
+
 def run(args, data):
     if (
         not data.get("model_path")
@@ -487,6 +514,7 @@ def run(args, data):
         raise ValueError("repeat must select an existing repetition")
     if args.timeout <= 0:
         raise ValueError("timeout must be positive")
+    check_socket_inspection()
     evidence = json.loads(args.service_evidence.read_text(encoding="utf-8"))
     verify_identity(evidence, data, deployment, workload)
     log = Path(evidence["api_log"])

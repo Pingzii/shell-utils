@@ -12,6 +12,7 @@ P6 或独立 benchmark；输入本次部署 fingerprint、已通过 P5 的证据
 ## 配置决策与执行
 确认服务端两侧 profiler 全部关闭，不能只 unset 客户端环境。若必须重启已有服务，先取得停服授权；使用同构建和配置，另存进程身份。
 从[场景配置](../../../docs/scenario-contract.md)选择性能后端和参数；全局并发由客户端控制，不能乘以 DP 再当请求并发。记录每 DP 的 max-num-seqs 与全局并发各自的值。
+使用perf_matrix.py时先确认容器内`ss -ltnpH`可执行；该工具用于当前API监听归属核验。缺少运行/诊断依赖时按已有授权补齐并记录安装变化，具体包名及兼容处理按[问题库](../../../knowledge-base/README.md)检索。
 使用现有 AISBench 后端时，性能选择 `vllm_api_stream_chat.py`（`stream=True`），精度仍选择独立的 `vllm_api_general_chat.py`。文件路径与 `--models` 必须一致；perf 设置本轮输出长度、全局并发、请求数、`ignore_eos=True`、`request_rate=0`。场景使用其他后端时，先核对其真实接口。
 负载、配置映射、上下文、缓存、服务身份与矩阵产物统一按[性能协议](../../../docs/performance-protocol.md)执行。模型、容器、版本和拓扑实际值仅保存在选定场景；该文档不授予设备或停服权限。
 ```bash

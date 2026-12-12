@@ -26,7 +26,7 @@
 | P4 | `scripts/test_openai_api.sh PORT [MODEL] [PROMPT]` | models/chat、usage/finish_reason | max_tokens固定512、stream=false；reasoning-only可PASS | afd-serve |
 | P5 | `scripts/install_gsm8k.sh --required --package-dir DIR` | hash/行数校验、安装数据 | 写数据并备份不同旧数据；--required使无包硬失败 | afd-accuracy |
 | P5/P6 | `scripts/aisbench_run.sh accuracy/perf --port P ...` | accuracy用general_chat；perf用stream_chat；服务发现、配置/元数据快照和context检查 | 可装包/改共享配置/.bashrc；prepare-only仍写；精度评分按实际后端解析 | afd-accuracy/performance |
-| P3/P6对照 | `scripts/perf_matrix.py plan/serve/run/summary`、`scripts/mix_serve.sh` | 场景驱动的AFD/原生混部、串行扫点、重复/续跑、等卡数摘要；本地服务PID/配置和POST核对 | 限定TP1/均匀EP协议；不管理容器/设备预约/模型停服；需要已有精度及热身证据 | afd-serve/performance |
+| P3/P6对照 | `scripts/perf_matrix.py plan/serve/run/summary`、`scripts/mix_serve.sh` | 场景驱动的AFD/原生混部、串行扫点、重复/续跑、等卡数摘要；本地服务PID/配置和POST核对 | 限定TP1/均匀EP协议；run依赖容器内ss可执行；不管理容器/设备预约/模型停服；需要已有精度及热身证据 | afd-serve/performance |
 | P6 | `scripts/check_stream.py`、`scripts/read_aisbench_perf.py` | 同服务SSE probe；原生CSV/common JSON配对解析并显式转换时延单位 | probe的chunk不等于token；版本/格式不符停止；设备实跑待验证 | afd-performance |
 | 可选 | `scripts/deploy_green_zone_agent.sh --help` | 安装Agent/toolkit | 可写Key/hosts/包；不自动执行 | 不自动调用 |
 | P7 | `scripts/prof_env_attn.sh` / `prof_env_ffn.sh`（source） | 导出角色schedule和trace目录 | 共用prof_env.sh，不创建目录；须在启动shell里source | afd-profiling |

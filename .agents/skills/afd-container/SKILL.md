@@ -43,6 +43,7 @@ df -h /dev/shm
 npu-smi info
 ```
 再记录挂载、容器 ID/image digest、Python/CANN/编译器版本及探测 SOC。`/dev/shm` 预算按模型与宿主内存选择，不照抄脚本提示的 512g；只有明确授权才做 remount/工具链修改。不要盲目执行 C++ 目录软链接修复。
+按本次所选工具核对容器内依赖；例如后续使用perf_matrix.py时确认`ss -ltnpH`可执行，宿主有该命令不代表容器也有。已有安装授权时补齐必要依赖并记录变化，故障处理按问题库执行。
 
 仅当场景明确依赖设备核访问注册宿主内存时，在已分配的空闲NPU上运行`scripts/check_host_uva.py`并核对退出码及`HOST_UVA_OK`。该工具会执行真实kernel，不是只读环境检查；未通过时停止依赖该能力的验收。版本条件、错误判读和复验方法见[问题库条目](../../../knowledge-base/KB-022-host-uva.md)。
 

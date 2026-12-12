@@ -23,6 +23,19 @@
 
 执行顺序：任务0→1→2；AFD执行任务3→4→5，再切换原生混部重复任务3→4→5，最后执行任务6及清理报告。以下按skill分工列任务，不要求同时保持两种部署占用同一组设备。
 
+## 续跑：AFD已完成P0–P6、混部尚未测时
+
+当前优先补齐**8卡混部P3–P6和成对表格**，profiling后置。保留已有AFD账本、三轮原始结果及配置，不重建容器或重新编译已验收推理栈。先导出AFD-only summary到新目录，最终两臂完成后再生成新的成对summary；单侧comparison没有混部数据不代表结构上不存在8卡基线。
+
+- 冻结同一模型/checkpoint、vLLM/vLLM-Ascend/afd-plugin的实际源码、dirty diff/补丁hash及加载路径。dirty文件数量不等于相同构建；补齐AFD三轮各自TPOT/TTFT/E2EL原生字段，不能只保留第一轮p50。
+- 先核对既有ss修复：容器内command -v ss及ss -ltnpH必须成功。已获准补装运行/诊断必要的缺失包，按容器发行版安装并记录包名/版本/命令与结果；RPM系ss来自iproute，Debian系来自iproute2。仅补工具且推理/评测代码未变时可沿用AFD基线；若安装实际改变核心推理或评测依赖，记录新身份并重新取得匹配的两臂数据。
+- 源不可用时先查问题库的离线/兼容工具办法，不能以跳过PID/端口归属检查代替修复。宿主二进制复用须确认依赖与ABI，现场有效的拷贝不自动成为所有容器通用方案。
+- **从AFD已测的同一份profile显式生成混部环境。** mix_serve.sh裸跑默认4卡，其默认context、max_num_seqs和图桶也不能代替本次AFD实值。先serve --print，确认8卡、DP8/TP1/EP、原生ascend插件及无AFD additional-config；逐项对照实际context、调度上限、MBT、图模式/桶、block/KV/indexer配置、缓存及profiler状态。对齐的是口径，吞吐不要求相等。
+- 温和停本次A/F进程并确认端口/设备释放，启动混部；依次核对models、真实chat、SSE、当前PID/监听归属、实际decode Graph执行证据，再取得适用的P5精度依据。
+- 两侧都核对请求期间的decode Graph执行，capture完成不替代replay证据；缺证据先查日志/可用统计并标未知，发现某一路回退则不能标为同Graph的有效对照。仅有KV GiB而无token容量时继续记UNKNOWN，不从内存字节数硬算驻留序列。
+- 使用同一16K/1K、全局BS128、512请求，独立热身128请求后正式3次；stream_chat、stream=True、ignore_eos=True、request_rate=0、输出1024，核对零失败及实际长度。若吞吐差异很大，先复核单位、计时范围、实际长度/并发、Graph是否执行和服务归属，再保留真实差异，不调参追平。
+- 两臂完成后，按[正式任务的回传字段](afd-vs-mixed-performance-task.md)交付runs.csv、points.csv、configs.json和failures.csv。本次小闭环是6条正式重复、2个参数点，标明不是270-run完整矩阵；保留旧失败attempt与依赖修复证据。绿区回传表格，蓝区绘图和比较。
+
 ## 任务0：afd-e2e——阅读、计划与记录
 
 - 从README的性能入口、docs/README.md任务导航进入，读取七个skill所需内容、公共运行契约及选定场景。遇错再查knowledge-base，不一次执行所有已登记脚本。

@@ -69,6 +69,28 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(matrix.capacity([100, 100], 30, 20), 4)
         self.assertIsNone(matrix.capacity(None, 30, 20))
 
+    def test_missing_or_broken_socket_inspector_reports_the_dependency(self):
+        with (
+            mock.patch.object(matrix.shutil, "which", return_value=None),
+            mock.patch.object(matrix.subprocess, "run") as command,
+        ):
+            with self.assertRaisesRegex(ValueError, "'ss'.*missing"):
+                matrix.check_socket_inspection()
+            command.assert_not_called()
+        with (
+            mock.patch.object(matrix.shutil, "which", return_value="/usr/bin/ss"),
+            mock.patch.object(matrix.subprocess, "run") as command,
+        ):
+            command.return_value = SimpleNamespace(returncode=127)
+            with self.assertRaisesRegex(ValueError, "'ss' exited 127"):
+                matrix.check_socket_inspection()
+            command.side_effect = FileNotFoundError("fixture loader unavailable")
+            with self.assertRaisesRegex(ValueError, "'ss' could not execute"):
+                matrix.check_socket_inspection()
+            command.side_effect = None
+            command.return_value = SimpleNamespace(returncode=0)
+            matrix.check_socket_inspection()
+
     def test_configuration_restoration_preserves_external_changes(self):
         package = self.root / "ais_bench"
         model = package / "benchmark/configs/models/vllm_api/vllm_api_stream_chat.py"
@@ -264,6 +286,7 @@ class NativeResultTests(unittest.TestCase):
             return 0
 
         with (
+            mock.patch.object(matrix, "check_socket_inspection") as socket_check,
             mock.patch.object(matrix, "verify_identity"),
             mock.patch.object(
                 matrix, "probe", return_value={"streaming_observed": True}
@@ -276,6 +299,7 @@ class NativeResultTests(unittest.TestCase):
             mock.patch.object(matrix, "run_client", side_effect=fake_client),
         ):
             matrix.run(args, data)
+            socket_check.assert_called_once()
             case = next(args.root.rglob("case.json"))
             record = json.loads(case.read_text(encoding="utf-8"))
             self.assertEqual(
@@ -495,13 +519,22 @@ class LaunchTests(unittest.TestCase):
                 os.environ,
                 MODEL_PATH=model.as_posix(),
                 SERVED_MODEL_NAME="fixture",
-                MIX_DEVICES="0,1,2,3",
-                ATTN_DEVICES="0,1",
-                FFN_DEVICES="2,3",
-                ATTN_RANKS="2",
-                FFN_RANKS="2",
+                MIX_DEVICES="0,1,2,3,4,5,6,7",
+                ATTN_DEVICES="0,1,2,3",
+                FFN_DEVICES="4,5,6,7",
+                ATTN_RANKS="4",
+                FFN_RANKS="4",
                 PREFIX_CACHING="0",
                 CUDAGRAPH_CAPTURE_SIZES="[32,64,128,256]",
+                ENFORCE_EAGER="0",
+                DBO="0",
+                QUANT_MODE="0",
+                GATE_ON_ATTENTION="false",
+                MAX_MODEL_LEN="20480",
+                MAX_NUM_SEQS="256",
+                MAX_NUM_BATCHED_TOKENS="3072",
+                BLOCK_SIZE="32",
+                KV_CACHE_DTYPE="fp8",
             )
             bin_path = binaries.as_posix()
             if os.name == "nt":
@@ -540,6 +573,23 @@ class LaunchTests(unittest.TestCase):
                 self.assertEqual(
                     json.loads(graph)["cudagraph_capture_sizes"], [32, 64, 128, 256]
                 )
+                self.assertEqual(
+                    json.loads(graph)["cudagraph_mode"], "FULL_DECODE_ONLY"
+                )
+                for flag, value in {
+                    "--max-model-len": "20480",
+                    "--max-num-seqs": "256",
+                    "--max-num-batched-tokens": "3072",
+                    "--block-size": "32",
+                    "--kv-cache-dtype": "fp8",
+                    "--tensor-parallel-size": "1",
+                    "--data-parallel-size": "8" if script == "mix_serve.sh" else "4",
+                }.items():
+                    self.assertEqual(
+                        observed["args"][observed["args"].index(flag) + 1], value
+                    )
+                self.assertIn("--enable-expert-parallel", observed["args"])
+                self.assertNotIn("--enable-dbo", observed["args"])
 
 
 if __name__ == "__main__":

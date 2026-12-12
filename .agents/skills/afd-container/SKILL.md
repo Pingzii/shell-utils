@@ -44,6 +44,8 @@ npu-smi info
 ```
 再记录挂载、容器 ID/image digest、Python/CANN/编译器版本及探测 SOC。`/dev/shm` 预算按模型与宿主内存选择，不照抄脚本提示的 512g；只有明确授权才做 remount/工具链修改。不要盲目执行 C++ 目录软链接修复。
 
+计划启用 Engram（Attention 角色 host-offload）时，先用 `ASCEND_RT_VISIBLE_DEVICES=<空闲卡> python3 scripts/check_host_uva.py` 验证设备核能读到已注册的宿主内存，只接受 `HOST_UVA_OK`。`RESULT ... FAIL ... 507035` 是平台缺陷（同镜像换机正常），此时只能以 `ENABLE_ENGRAM=0` 做链路冒烟，结果不能用于精度/性能验收。
+
 ## 异常与处理
 遇错先查[问题库](../../../knowledge-base/README.md)，按公共契约保存证据、复验并回写。资源或前置条件不符时停在P0/P1，不擅自扩大资源或修改其他容器。
 

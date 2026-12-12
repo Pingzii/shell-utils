@@ -16,6 +16,7 @@
       "--deadline"
     ],
     "detect_soc.sh": [],
+    "check_host_uva.py": [],
     "afd_preflight.sh": [
       "--json",
       "--no-net",

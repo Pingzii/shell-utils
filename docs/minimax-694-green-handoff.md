@@ -53,11 +53,11 @@ git fetch https://github.com/vllm-project/afd-plugin.git pull/694/head:pr-694
 git checkout pr-694
 git reset --hard pr-694
 git rev-parse HEAD
-# expected: d74e308523dfa4f6e5b18bb3909e1f0c3d46d3e6
+# expected: a6e862b8
 git status --short             # must be empty
 ```
 
-Current PR head: `d74e3085` (docs recipe; runtime implementation `5fe77876`).
+Current PR head: `a6e862b8` (recipe and E2E lifecycle scope; runtime implementation `5fe77876`).
 Pinned runtime:
 
 - vLLM 0.34.0, commit `62d4bc3c7e33b1b6c906e233e6af2d3506c482ca`
@@ -187,5 +187,5 @@ the user.
   allocation/ownership changes; it cannot be cited as this revision’s evidence.
 - Stop native control fully before starting AFD; a stale listener must fail
   preflight. Use the managed `run_case_entry` cleanup, not ad-hoc killing.
-- Note: current head `d74e3085` is docs-only over runtime `5fe77876`; record
+- Note: current head `a6e862b8` contains docs/E2E scope over runtime `5fe77876`; record
   both in the report.

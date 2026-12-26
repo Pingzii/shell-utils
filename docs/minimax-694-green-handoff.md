@@ -11,7 +11,7 @@ Run the five new MiniMax-M3 synchronous CAMP2P E2E cases on the current PR
 revision and return device evidence. This is the remaining maintainer P1 for
 PR #694; no code changes are requested from the green zone.
 
-Do not edit code, lower GSM8K samples/thresholds, substitute 4A4F for 4-device
+Do not edit code, lower AISBench 0-shot chat samples/thresholds, substitute 4A4F for 4-device
 cases, or push/upload anything.
 
 ## Tooling and checkpoint
@@ -26,7 +26,7 @@ Recommended skill use for this run:
 - `afd-container` for the existing container/resource check;
 - `afd-build` to verify the pinned runtime/operator identity;
 - `afd-serve` for role readiness/liveness and API checks;
-- `afd-accuracy` for the GSM8K gate.
+- `afd-accuracy` for the separate AISBench 0-shot chat GSM8K gate.
 
 **Important:** the skills' default launch scripts target DSV4 CAMP2P. Do not
 run those scripts for this MiniMax job. The MiniMax-specific E2E commands below
@@ -81,13 +81,16 @@ off, EP on both roles:
 
 | Case | Devices | Acceptance |
 | --- | ---: | --- |
-| `baseline-minimax-m3-eager-4` | 4 | native control; GSM8K-100 >= 0.90; strict cleanup |
+| `baseline-minimax-m3-eager-4` | 4 | native control; 4 concurrent non-empty chat; strict cleanup |
 | `afd-minimax-m3-sync-camp2p-eager-2a2f` | 4 | same |
 | `afd-minimax-m3-sync-camp2p-graph-2a2f` | 4 | same + graph replay from Attention and FFN |
 | `afd-minimax-m3-sync-camp2p-eager-4a4f` | 8 | same; keep separate from 2A2F |
 | `afd-minimax-m3-sync-camp2p-graph-4a4f` | 8 | same + replay both roles |
 
-GSM8K: 100 samples, concurrency 4, max output 2048, threshold 0.90.
+These E2E cases are **lifecycle/chat-liveness only**; they do not run GSM8K.
+MiniMax accuracy is measured separately with AISBench 0-shot chat
+(`vllm_api_general_chat` + 0-shot CoT chat prompt, GSM8K-100, threshold 0.90).
+The current-revision native auto-KV 0-shot chat result is 96.00.
 Text-only checkpoints omit `--language-model-only`; VL checkpoints must use it
 (the case detects the architecture automatically).
 
@@ -145,7 +148,9 @@ For each case:
 - `run.json` (from `--basetemp` run directory): `configuration.classification`,
   `acceptance_passed`, `shutdown.status`, `cleanup.status`, effective commands;
 - `pytest.log`/tee log; A/F role logs (`attention.log`, `ffn.log` if present);
-- GSM8K result/accuracy and sample count;
+- E2E chat liveness: number of non-empty responses and any error records;
+- for the separate AISBench 0-shot chat accuracy run: result, accuracy, sample
+  count and configuration snapshot;
 - graph cases: `AFD E2E execution ... graph_replays=...` lines from both roles,
   and `mrv2.json` if generated;
 - effective KV dtype from logs;
@@ -164,7 +169,7 @@ sha256sum "$AFD_NPU_E2E_MODEL/config.json"
 Report table:
 
 ```text
-case | device count | source SHA | accuracy | graph replay A/F | shutdown | cleanup | result | evidence path
+case | device count | source SHA | AISBench 0-shot chat accuracy | graph replay A/F | shutdown | cleanup | result | evidence path
 ```
 
 Do not summarize a failed run as passed. On the first failure, stop (at most

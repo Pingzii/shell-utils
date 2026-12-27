@@ -23,7 +23,7 @@
 Original 4A4F report:
 https://github.com/vllm-project/afd-plugin/pull/694#issuecomment-7384112728
 
-PR head remains ebe4992dccbfb666317d5d16e94b91fa2168602f. The old 4A4F
+PR head remains a0c1c9a5ccbfb666317d5d16e94b91fa2168602f. The old 4A4F
 measurement retains its original date/build; it is not relabeled as a new-head
 run. The native cleanup failure is not converted into a lifecycle pass.
 

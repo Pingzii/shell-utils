@@ -10,7 +10,7 @@
 | 验证整套skill与脚本是否可用 | [绿区实跑任务](green-skill-test-task.md) | 从容器到profiling逐阶段取证，实际问题回写问题库 |
 | 正式比较AFD与混部的BS优势区间 | [完整性能任务](afd-vs-mixed-performance-task.md) | 绿区回传逐轮/逐点表及配置，蓝区画BS曲线、比较等卡数吞吐/TPOT |
 | 新建或复用容器 | [afd-container](../.agents/skills/afd-container/SKILL.md) | [能力与副作用](agent-capabilities.md)；create_container的真实参数和镜像/挂载条件 |
-| 构建或复用已有安装 | [afd-build](../.agents/skills/afd-build/SKILL.md) | [SSL预检](afd_preflight.md)、[wheel恢复](wheel_download.md)、[最新栈对照](vllm_build_latest.md) |
+| 构建或复用已有安装 | [afd-build](../.agents/skills/afd-build/SKILL.md) | [当前构建目标](afd_build_target.md)、[SSL预检](afd_preflight.md)、[wheel恢复](wheel_download.md)、[最新栈对照](vllm_build_latest.md) |
 | 启动AFD或原生混部 | [afd-serve](../.agents/skills/afd-serve/SKILL.md) | [场景与启动器](scenario-contract.md)、[性能部署协议](performance-protocol.md) |
 | 精度验收 / 新特性精度对照 | [afd-accuracy](../.agents/skills/afd-accuracy/SKILL.md) | [AISBench后端](gsm8k.md)、[特性开关对照](../.agents/skills/afd-accuracy/references/feature-comparison.md) |
 | 单点或矩阵性能 | [afd-performance](../.agents/skills/afd-performance/SKILL.md) | [单点profile配置](performance-protocol.md#单点任务怎么配置)、[API与参数映射](performance-protocol.md#评测api与参数映射)、[完整协议](performance-protocol.md) |

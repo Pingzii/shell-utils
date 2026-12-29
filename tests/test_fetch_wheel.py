@@ -22,7 +22,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BASH = os.environ.get("BASH_FOR_TEST") or shutil.which("bash")
-NAME = "triton_ascend-3.6.0.post2-py3-none-any.whl"
+NAME = "triton_ascend-3.6.0+dev20261215-py3-none-any.whl"
 BUILD = (ROOT / "scripts/afd_build_and_compile.sh").read_text(encoding="utf-8")
 ENSURE = BUILD[BUILD.index("_ensure_triton_ascend()\n"):BUILD.index("# =============================================================================\n# 14. Build dependencies")]
 ASCEND = BUILD.index("# 16. Build vLLM-Ascend")
@@ -31,13 +31,13 @@ END = BUILD.index("# -----------------------------------------------------------
 ASCEND_INSTALL = BUILD[START:END]
 
 
-def wheel_bytes(version="3.6.0.post2"):
+def wheel_bytes(version="3.6.0+dev20261215"):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_STORED) as wheel:
         wheel.writestr("triton_ascend/payload.bin", b"payload:" + os.urandom(96 * 1024))
-        wheel.writestr("triton_ascend-3.6.0.post2.dist-info/METADATA",
+        wheel.writestr("triton_ascend-3.6.0+dev20261215.dist-info/METADATA",
                        "Metadata-Version: 2.1\nName: triton-ascend\nVersion: " + version + "\n")
-        wheel.writestr("triton_ascend-3.6.0.post2.dist-info/WHEEL",
+        wheel.writestr("triton_ascend-3.6.0+dev20261215.dist-info/WHEEL",
                        "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
     return buffer.getvalue()
 
@@ -187,7 +187,7 @@ class WheelDownloadTests(unittest.TestCase):
         self.assertFalse(self.out.exists())
 
     def test_short_filename_is_rejected_before_any_request(self):
-        result = self.fetch(out=self.work / "triton_ascend-3.6.0.post2.whl")
+        result = self.fetch(out=self.work / "triton_ascend-3.6.0+dev20261215.whl")
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.requests, [])
         self.assertIn("完整合法 wheel 文件名", result.stderr)
@@ -212,7 +212,6 @@ if [[ "$1" == - ]]; then
         [[ -f "$PIP_TEST_INSTALLED" ]]
         exit $?
     fi
-    if [[ "$program" == *"import platform"* && "${PIP_TEST_BAD_PLATFORM:-0}" == 1 ]]; then exit 1; fi
     printf '%s\n' "$program" | "$REAL_TEST_PYTHON" "$@"
     exit $?
 fi
@@ -262,20 +261,34 @@ exec "$REAL_TEST_PYTHON" "$@"
 
     def test_wrong_version_url_is_rejected_before_download_or_install(self):
         self.prepare_build()
-        url = self.url.replace("3.6.0.post2", "9.9")
+        url = self.url.replace("3.6.0+dev20261215", "9.9")
         result = self.run_build(extra=dict(TRITON_ASCEND_WHEEL_URL=url))
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.requests, [])
         self.assertFalse(self.pip_log.exists())
         self.assertFalse(self.stamp.exists())
 
-    def test_default_wheel_rejects_an_incompatible_platform_before_download(self):
+    def test_missing_dev_wheel_source_stops_before_download_or_install(self):
         self.prepare_build()
-        result = self.run_build(extra=dict(TRITON_ASCEND_WHEEL_URL="", PIP_TEST_BAD_PLATFORM="1"))
+        result = self.run_build(extra=dict(TRITON_ASCEND_WHEEL_URL=""))
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.requests, [])
         self.assertFalse(self.pip_log.exists())
         self.assertFalse(self.stamp.exists())
+
+    def test_missing_dev_wheel_size_stops_before_download_or_install(self):
+        self.prepare_build()
+        result = self.run_build(extra=dict(TRITON_ASCEND_WHEEL_SIZE=""))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.requests, [])
+        self.assertFalse(self.pip_log.exists())
+        self.assertFalse(self.stamp.exists())
+
+    def test_encoded_dev_version_keeps_the_complete_wheel_filename(self):
+        self.prepare_build()
+        result = self.run_build(extra=dict(TRITON_ASCEND_WHEEL_URL=self.url.replace("+", "%2B")))
+        self.assert_complete(result)
+        self.assertTrue(self.stamp.exists())
 
     def test_installed_exact_version_skips_download_but_keeps_editable_build(self):
         self.prepare_build()

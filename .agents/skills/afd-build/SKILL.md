@@ -11,7 +11,7 @@ description: "Build or verify an AFD vLLM Ascend stack using existing scripts, a
 
 ## 决策与执行
 1. 读取 `scripts/afd_build_and_compile.sh` 当前版本配置、clone/删除、preflight 和验收段。它写死 vLLM/vLLM-Ascend pin 与插件分支，**不接受任意 ref/SHA 环境覆盖**。用户版本不同就先提出经过审核的脚本配置修改或人工 pinned build；禁止虚构 `--commit` 等参数。
-2. 实际版本/加载路径/依赖与容器身份都一致才考虑复用。当前构建在固定源码基线上应用有来源/hash的兼容补丁，并将受跟踪的diff指纹纳入stamp；记录实际HEAD、补丁清单和dirty diff。stamp不能证明新容器已安装包，不能据此单独跳过安装。已包含修复的后续源码按Git祖先关系识别，不以提交日期或SHA大小判断兼容。
+2. 实际版本/加载路径/依赖与容器身份都一致才考虑复用。[当前目标与历史边界](../../../docs/afd_build_target.md)记录0.36配套：默认AFD来源为上游main；torch/torch-npu不匹配时在clone/清理/安装前停止。Triton精确dev版本已安装则复用，否则要求可信wheel URL和真实大小。旧0.34补丁清单保留为历史入口，当前Ascend已包含修复，不默认应用；stamp仍记录tracked diff。stamp不能证明新容器已安装包，不能据此单独跳过安装。
 3. 当前 preflight 和 build 即使 `--no-net`/`--preflight-only` 也会设置 `GIT_SSL_NO_VERIFY=1`、`CMAKE_TLS_VERIFY=0`；build 的 preflight 还可能自动 apply SSL 隔离修复。**没有覆盖这些具体副作用的授权，不执行它们**，先做手工只读诊断并报告 TLS 开关 Gap。
 ```bash
 cd "$SHELL_UTILS_ROOT"

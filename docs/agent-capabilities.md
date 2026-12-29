@@ -17,8 +17,8 @@
 | P2 | `scripts/afd_preflight.sh --json PATH [--no-net] [--timeout N] [-c NAME]` | SSL/库/网络 JSON | 0/2/3；内部始终关闭 Git/CMake TLS，无保留验证开关；-c 输出在容器内 | afd-build |
 | P2 | `scripts/afd_ssl_fix.sh check/print/apply/revert --state-dir DIR` | 诊断、独立 wrapper/env.sh | apply写状态，宿主模式可启动供体；错误可到4 | afd-build/container |
 | P2 | `scripts/fetch_whl.sh URL OUTPUT EXPECTED_BYTES [SHA256]` | .part续传、大小/CRC/METADATA | 默认insecure，须显式PROXY_INSECURE_SSL=0；下载不安装 | afd-build |
-| P2 | `scripts/afd_build_and_compile.sh [--force] [--preflight-only]` | 三仓构建、logs/stamp、AFD_OPS_OK | pin写死；force删源码；隐式TLS关闭/SSL修复；缺部分产物只WARN | afd-build |
-| P2 | `scripts/apply_ascend_patches.py REPO --manifest FILE` | 校验基线及补丁hash、幂等应用或识别上游已包含的修复 | 不reset已有工作树；stamp含tracked diff指纹；设备兼容仍需实际启动确认 | afd-build |
+| P2 | `scripts/afd_build_and_compile.sh [--force] [--preflight-only]` | [0.36固定目标](afd_build_target.md)、torch精确版本检查、Triton dev复用/显式源续传、三仓构建与stamp | pin写死；默认AFD取上游main；force删源码；隐式TLS关闭/SSL修复；缺部分产物只WARN；未做本轮设备构建验收 | afd-build |
+| P2历史 | `scripts/apply_ascend_patches.py REPO --manifest FILE` | 旧0.34 backport的基线/hash校验、幂等应用及上游修复识别 | 当前0.36默认构建已包含SAS修复，不调用旧补丁；历史清单和设备证据不改写 | afd-build |
 | 对照 | `scripts/vllm_build_latest.sh` / `--help` | 上游main对照构建 | 不装afd-plugin；替换当前Python包；应单独环境 | afd-build |
 | P3 | `scripts/afd_serve_F.sh [--enforce-eager]` | 已有场景的FFN前台启动器 | exec退出码透传；模型/拓扑专用，须由场景显式选择；无受管停服 | afd-serve |
 | P3 | `scripts/afd_serve_A.sh [--enforce-eager]` | 已有场景的Attention前台启动器 | 同上；无readiness JSON；切换目标需核对脚本支持范围 | afd-serve |

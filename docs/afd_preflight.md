@@ -15,6 +15,10 @@ bash scripts/afd_build_and_compile.sh --force
 
 ## 扫描内容
 
+当前远端探测跟随 [0.36 构建目标](afd_build_target.md)：vLLM tag `v0.36.0`、
+上游 vLLM-Ascend/main 和 afd-plugin/main。可达性不是精确 commit/依赖兼容性验证；
+torch/torch-npu 的精确版本由完整构建入口在源码 clone/清理/安装前检查。
+
 - 当前 Python 的 `import ssl`、urllib.request、OpenSSL 版本与 _ssl 路径。
 - Git / curl / CMake 运行，以及 Git 的 HTTPS helper 动态库加载。
 - ldd 可用时记录 libcrypto / libssl 路径与缺失符号；失败时对比移除 LD_LIBRARY_PATH / LD_PRELOAD 的运行结果，仅诊断，不自动修复。

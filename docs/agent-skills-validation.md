@@ -1,5 +1,17 @@
 # Agent Skills 本地验证记录
 
+## 0.36 构建目标更新（2026-12-29，本地分支）
+
+- 分支 `fix/afd-stack-036-pins`，基于公开 main `b7ec1e2`；
+  [当前构建目标](afd_build_target.md)固定 vLLM `770a0d5e` 与 Ascend `86f638ed`。
+- 默认 AFD 来源改为上游 main，现有 checkout 保留 origin，但其声明仍为 0.34 时在包安装前拒绝。
+  torch/torch-npu 按上游精确版本检查；Triton dev 版本不复用旧 post2 下载源。
+- 定向单测 **34/34**：preflight/runtime/目标声明检查16项、wheel下载/构建模拟15项、
+  历史backport幂等3项。仅本地fixture、HTTP服务和模拟依赖，没有导入真实torch_npu。
+- 三个修改Shell脚本 `bash -n`、两个测试模块Ruff、skill/索引/相对链接校验和 `git diff --check` 通过。
+- 未运行完整仓库套件；未安装/下载真实dev wheel、构建推理栈、修改容器或执行NPU测试。
+  旧manifest/hash及实验记录保留原版本，不因修改默认pin而取得0.36验证结论。
+
 日期：2026-12-10。基于 shell-utils `d6fec2d`，工作分支 `codex/afd-agent-skills`。
 环境：Windows、Python 3.12.3、Git Bash、PyYAML 6.0.2；没有使用 NPU。
 

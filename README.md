@@ -8,6 +8,10 @@
 
 ## Agent 端到端部署
 
+默认AFD构建已切到vLLM 0.36.0与配套Ascend固定提交，默认AFD来源为上游main。
+精确源码、torch/torch-npu、Triton dev版本及0.34历史复现边界见
+[当前构建目标](docs/afd_build_target.md)。这不升级已有容器，也不迁移旧GLM分支。
+
 新增 **`afd-e2e` 主 skill + 6 个专业 skill**，位于 [`.agents/skills/`](.agents/skills/afd-e2e/SKILL.md)。Agent 按环境检查 → 容器 → 构建 → A/F 服务/API → 精度 → 性能 → 按需 Profiling 推进；精度未通过会阻断正式性能验收。
 
 参见 [架构、加载方式与完整调用示例](docs/agent-skills.md)、[现有工具与 Gap 映射](docs/agent-capabilities.md)。[运行记录工具](scripts/agent_run.py) 只管理阶段证据、门禁和报告，不执行远程部署。当前脚本的 TLS、force 清理、资源隔离和评测版本适配限制均已明确记录，不会因加载 skill 而自动获得授权。
@@ -170,7 +174,7 @@ bash scripts/afd_build_and_compile.sh --preflight-only
 bash scripts/afd_build_and_compile.sh --force
 ```
 
-vLLM-Ascend 安装前会自动预取 `triton-ascend==3.6.0.post2`，使用持久缓存续传、校验后从本地安装。遇到下载中断，直接重跑原命令，不必 `--force`；详见 [wheel 下载与恢复](docs/wheel_download.md)。
+vLLM-Ascend 安装前先复用精确 `triton-ascend==3.6.0+dev20261215`；缺少时要求提供匹配平台的可信 wheel URL 与真实大小，使用持久缓存续传、校验后本地安装。没有内置猜测的 dev wheel 地址，不沿用旧 `3.6.0.post2`。下载中断可重跑原命令，无须 `--force`；详见 [wheel 下载与恢复](docs/wheel_download.md)。
 
 `--no-net` 只代表不做网络探测；完整构建仍可能需要网络。普通重复构建可不加 `--force`，但仅适用于确认已在当前容器完整安装过的环境。构建脚本不替你 source 代理；需要时先运行 `source scripts/proxy.sh`。
 

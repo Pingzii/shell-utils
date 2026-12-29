@@ -12,9 +12,9 @@
 # 重复构建仅在确认当前容器已安装成功后省略 --force，沿用 HEAD/SOC stamp。
 # 输出：AFD 根目录下 logs/afd_build_all.log、logs/afd_preflight.json、.build_stamps/。
 # 会改变当前 Python 环境；不负责建容器或加载代理。更多说明见 README.md。
-# Triton 3.6.0.post2 自动续传预取并校验后本地安装；缓存默认 AFD 根目录的 .cache/wheels/。
+# Triton 3.6.0+dev20261215：精确版本已安装则复用，否则提供可信 wheel URL/大小进行续传校验。
 # 可用 AFD_WHEEL_CACHE 指定持久缓存；中断后原命令重跑即可，无须 --force。
-# 需要与本脚本同目录的 fetch_whl.sh；其他镜像可覆盖 TRITON_ASCEND_WHEEL_URL/SIZE。
+# 缺少该版本时设置 TRITON_ASCEND_WHEEL_URL/SIZE；不猜测 dev wheel 的地址、ABI 或字节数。
 #
 #
 # =============================================================================
@@ -54,10 +54,10 @@
 #       https://github.com/vllm-project/vllm.git
 #
 #     ref:
-#       v0.34.0 (commit 62d4bc3c)
+#       v0.36.0 (commit 770a0d5e)
 #
 #     特殊处理：
-#       只获取 v0.34.0
+#       只获取 v0.36.0
 #       depth = 1
 #
 #
@@ -66,16 +66,16 @@
 #       https://github.com/vllm-project/vllm-ascend.git
 #
 #     commit:
-#       7dcdb690
+#       86f638ed
 #
 #     处理：
 #       正常 git clone 整个仓库
-#       checkout 7dcdb690
+#       checkout 86f638ed
 #
 #
 #   afd-plugin
 #     repo:
-#       https://github.com/Pingzii/afd-plugin.git
+#       https://github.com/vllm-project/afd-plugin.git
 #
 #     branch:
 #       main
@@ -301,14 +301,14 @@ STAMP_DIR="${ROOT}/.build_stamps"
 # -----------------------------------------------------------------------------
 # vLLM
 #
-# 只获取 v0.34.0，depth=1，并校验目标 commit。
+# 只获取 v0.36.0，depth=1，并校验目标 commit。
 # -----------------------------------------------------------------------------
 
 VLLM_URL="https://github.com/vllm-project/vllm.git"
 
-VLLM_REF="v0.34.0"
+VLLM_REF="v0.36.0"
 
-VLLM_COMMIT="62d4bc3c7e33b1b6c906e233e6af2d3506c482ca"
+VLLM_COMMIT="770a0d5eab903ce8c34f7fd24334cb190dabae94"
 
 
 # -----------------------------------------------------------------------------
@@ -319,7 +319,7 @@ VLLM_COMMIT="62d4bc3c7e33b1b6c906e233e6af2d3506c482ca"
 
 VLLM_ASCEND_URL="https://github.com/vllm-project/vllm-ascend.git"
 
-VLLM_ASCEND_COMMIT="7dcdb690caf879a17ab07382880d5773f5202e20"
+VLLM_ASCEND_COMMIT="86f638ed289d480cac305f2a94b1fdbfbe74f3b5"
 
 
 # -----------------------------------------------------------------------------
@@ -328,7 +328,7 @@ VLLM_ASCEND_COMMIT="7dcdb690caf879a17ab07382880d5773f5202e20"
 # 正常完整 clone，使用 main。
 # -----------------------------------------------------------------------------
 
-AFD_PLUGIN_URL="https://github.com/Pingzii/afd-plugin.git"
+AFD_PLUGIN_URL="https://github.com/vllm-project/afd-plugin.git"
 
 AFD_PLUGIN_BRANCH="main"
 
@@ -495,11 +495,24 @@ echo "[env] Checking torch / torch_npu..."
 
 
 python3 - <<'PY'
+from importlib.metadata import version
 import torch
 import torch_npu
 
 print("torch     =", torch.__version__)
 print("torch_npu =", torch_npu.__version__)
+
+# Match the pinned Ascend requirements before clone/cleanup or package installation.
+for package, expected in (
+    ("torch", "2.13.0+cpu"),
+    ("torch-npu", "2.13.0.post1+dev20261216"),
+):
+    actual = version(package)
+    if actual != expected:
+        raise RuntimeError(
+            f"vLLM 0.36 / Ascend 86f638ed requires {package}=={expected}; "
+            f"found {actual}. Select a matching container; this script does not upgrade torch."
+        )
 
 if not hasattr(torch, "npu"):
     raise RuntimeError("torch.npu is unavailable")
@@ -550,7 +563,7 @@ echo "[env] SOC_VERSION=$SOC_VERSION (detected and exported)"
 #
 #   只获取：
 #
-#       v0.34.0
+#       v0.36.0
 #
 #   depth：
 #
@@ -560,14 +573,14 @@ echo "[env] SOC_VERSION=$SOC_VERSION (detected and exported)"
 # 实际命令：
 #
 #   git clone
-#       --branch v0.34.0
+#       --branch v0.36.0
 #       --single-branch
 #       --depth 1
 #
 #
 # 注意：
 #
-# v0.34.0 是 tag，
+# v0.36.0 是 tag，
 # 但 git clone --branch 同样支持指定 tag。
 #
 # =============================================================================
@@ -712,7 +725,7 @@ clone_vllm()
 #
 # clone 完以后：
 #
-#   checkout --detach 7dcdb690
+#   checkout --detach 86f638ed
 #
 # =============================================================================
 
@@ -1056,11 +1069,29 @@ clone_vllm
 
 clone_vllm_ascend
 
-# Minimal, checksum-pinned upstream fix on the existing compatible stack.
-python3 "$BUILD_SCRIPT_DIR/apply_ascend_patches.py" "$ROOT/vllm-ascend" \
-    --manifest "$BUILD_SCRIPT_DIR/../patches/vllm-ascend/manifest.json"
+# 86f638ed already contains the upstream SAS metadata sizing fix.
+# The 7dcdb690 backport manifest remains available only for explicit 0.34 reproduction.
 
 clone_afd_plugin
+
+# Check the plugin's declared vLLM target before installing any packages.
+# Existing checkouts retain their origin; a stale fork must not silently mix stacks.
+python3 - "$ROOT/afd-plugin/pyproject.toml" "${VLLM_REF#v}" <<'PY'
+from pathlib import Path
+import sys
+import tomllib
+
+project = tomllib.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))["project"]
+requirements = project.get("optional-dependencies", {}).get("vllm", [])
+expected = f"vllm=={sys.argv[2]}"
+if expected not in (item.replace(" ", "") for item in requirements):
+    raise SystemExit(
+        f"[ERROR] afd-plugin checkout does not declare {expected}: {requirements}. "
+        "An existing fork/checkout may still target 0.34. Select a matching 0.36 "
+        "source in a separate AFD_ROOT; this script does not rewrite existing remotes."
+    )
+print(f"[afd-plugin] declared target matches {expected}")
+PY
 
 
 # =============================================================================
@@ -1189,11 +1220,11 @@ write_stamp()
 # 固定 Ascend commit 依赖的 Triton 大包必须先完整落盘，不能交给 pip 裸拉。
 _ensure_triton_ascend()
 {
-    local version='3.6.0.post2'
-    local name='triton_ascend-3.6.0.post2-cp311-cp311-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl'
+    local version='3.6.0+dev20261215'
+    local name
     local cache="${AFD_WHEEL_CACHE:-$ROOT/.cache/wheels}"
-    local url="${TRITON_ASCEND_WHEEL_URL:-https://mirrors.huaweicloud.com/ascend/repos/pypi/triton-ascend/$name}"
-    local size="${TRITON_ASCEND_WHEEL_SIZE:-322883964}"
+    local url="${TRITON_ASCEND_WHEEL_URL:-}"
+    local size="${TRITON_ASCEND_WHEEL_SIZE:-}"
     if python3 - "$version" <<'PY'
 from importlib.metadata import PackageNotFoundError, version
 import sys
@@ -1207,28 +1238,21 @@ PY
         echo "[triton-ascend] 已安装 $version，跳过下载和安装。"
         return 0
     fi
-    # 默认 wheel 对应当前固定的 Python3.11/aarch64 镜像，避免下载后才发现 ABI 不匹配。
-    if [[ -z "${TRITON_ASCEND_WHEEL_URL:-}" ]]; then
-        if ! python3 - <<'PY'
-import platform
+    if [[ -z "$url" || ! "$size" =~ ^[1-9][0-9]*$ ]]; then
+        echo "[ERROR] 需要 triton-ascend==$version。请使用已包含精确版本的镜像，或设置匹配 Python/ABI/平台的 TRITON_ASCEND_WHEEL_URL 和真实 TRITON_ASCEND_WHEEL_SIZE。" >&2
+        return 1
+    fi
+    # Retain/decode the complete wheel filename so pip checks its real ABI/platform.
+    name="$(python3 - "$url" <<'PY'
+from pathlib import PurePosixPath
+from urllib.parse import unquote, urlsplit
 import sys
-sys.exit(0 if sys.implementation.name == "cpython"
-         and sys.version_info[:2] == (3, 11) and platform.system() == "Linux"
-         and platform.machine().lower() in ("aarch64", "arm64") else 1)
+print(PurePosixPath(unquote(urlsplit(sys.argv[1]).path)).name)
 PY
-        then
-            echo '[ERROR] 默认 Triton wheel 只适用于 Linux CPython3.11/aarch64；其他环境请设置匹配的 TRITON_ASCEND_WHEEL_URL 和 TRITON_ASCEND_WHEEL_SIZE。' >&2
-            return 1
-        fi
-    else
-        # 自定义源仍保留其完整 wheel 名称，以便 pip 检查真实的 Python/ABI/平台标签。
-        name="${url%%\#*}"
-        name="${name%%\?*}"
-        name="${name##*/}"
-        if [[ "$name" != triton_ascend-3.6.0.post2-*.whl ]]; then
-            echo '[ERROR] 自定义 URL 必须指向 triton_ascend-3.6.0.post2 的完整 wheel 文件。' >&2
-            return 1
-        fi
+)" || return 1
+    if [[ "$name" != triton_ascend-"$version"-*.whl ]]; then
+        echo "[ERROR] URL 必须指向 triton_ascend-$version 的完整 wheel 文件。" >&2
+        return 1
     fi
     if [[ ! -f "$BUILD_SCRIPT_DIR/fetch_whl.sh" ]]; then
         echo '[ERROR] 缺少 fetch_whl.sh，请同步完整 shell-utils/scripts 目录后重试。' >&2
@@ -1320,7 +1344,7 @@ if need_build \
 
 
     VLLM_TARGET_DEVICE=empty \
-    SETUPTOOLS_SCM_PRETEND_VERSION=0.34.0 \
+    SETUPTOOLS_SCM_PRETEND_VERSION="${VLLM_REF#v}" \
     python3 -m pip install \
         -e . \
         --no-build-isolation
@@ -1343,7 +1367,7 @@ fi
 # -----------------------------------------------------------------------------
 # vLLM 安装过程可能修改 numpy / fastapi。
 #
-# 恢复 Ascend 环境版本；FastAPI 范围与 v0.34.0 及 7dcdb690 的上游要求一致。
+# 保持评测兼容的 NumPy；FastAPI 范围仍符合 86f638ed 的 requirements。
 # -----------------------------------------------------------------------------
 
 echo
@@ -1784,7 +1808,7 @@ echo "  vllm:"
 echo "    ref   = $VLLM_REF"
 echo "    commit= $VLLM_COMMIT"
 echo "    depth = 1"
-echo "    only v0.34.0 is downloaded"
+echo "    only v0.36.0 is downloaded"
 
 
 echo

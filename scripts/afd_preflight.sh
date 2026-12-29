@@ -207,9 +207,9 @@ if do_net:
             "--output", os.devnull, "--write-out", "HTTP %{http_code}\n", probe_url], diagnose=False)
     if git_https_ok:
         for name, url, ref in (
-            ("vllm", "https://github.com/vllm-project/vllm.git", "refs/tags/v0.34.0"),
+            ("vllm", "https://github.com/vllm-project/vllm.git", "refs/tags/v0.36.0"),
             ("vllm-ascend", "https://github.com/vllm-project/vllm-ascend.git", "refs/heads/main"),
-            ("afd-plugin", "https://github.com/Pingzii/afd-plugin.git", "refs/heads/main"),
+            ("afd-plugin", "https://github.com/vllm-project/afd-plugin.git", "refs/heads/main"),
         ):
             probe("Git remote / " + name, [tools["git"], "-c", "http.lowSpeedLimit=1",
                 "-c", "http.lowSpeedTime=5", "ls-remote", "--exit-code", "--refs", url, ref],

@@ -10,6 +10,7 @@
 # 可用 AFD_WHL_MAX_ATTEMPTS=20、AFD_WHL_RETRY_DELAY=3、AFD_WHL_MAX_TIME=300 调整重试。
 # TLS 沿用 PROXY_INSECURE_SSL（本环境默认1，关闭验证；设0启用证书验证）。
 # 同一输出文件不要并发下载。--help 只显示用法，不访问网络。
+# 上述 post2 URL/大小是历史0.34示例；当前0.36的Triton dev版本须使用其真实源和大小，见docs/wheel_download.md。
 set -euo pipefail
 
 usage()

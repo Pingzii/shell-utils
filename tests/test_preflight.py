@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from unittest import mock
 
@@ -128,6 +129,9 @@ class PreflightTests(unittest.TestCase):
         self.assertIn("CMake HTTPS / abseil", names)
         self.assertIn("CMake HTTPS / makeself", names)
         self.assertEqual(sum("Git remote / " in name for name in names), 3)
+        vllm_probe = next(args for args, _ in calls if "ls-remote" in args
+                          and "https://github.com/vllm-project/vllm.git" in args)
+        self.assertEqual(vllm_probe[-1], "refs/tags/v0.36.0")
         self.assertNotIn("secret", json.dumps(data))
         self.assertNotIn("secret", output)
 
@@ -167,6 +171,58 @@ class PreflightTests(unittest.TestCase):
         # The timeout path remains a failure even if the killed fixture returns code zero.
         self.assertEqual(status, 2, output)
         self.assertTrue(any("超过 1s" in row["detail"] for row in data["checks"]))
+
+
+class BuildRuntimeTests(unittest.TestCase):
+    def test_plugin_target_gate_rejects_an_existing_034_checkout(self):
+        source = (ROOT / "scripts/afd_build_and_compile.sh").read_text(encoding="utf-8")
+        program = source.split("# Check the plugin's declared vLLM target", 1)[1]
+        program = program.split("<<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "pyproject.toml"
+            for version in ("0.34.0", "0.36.0"):
+                with self.subTest(version=version):
+                    config.write_text(
+                        '[project]\nname="fixture"\n[project.optional-dependencies]\n'
+                        f'vllm=["vllm=={version}"]\n', encoding="utf-8",
+                    )
+                    result = subprocess.run(
+                        [sys.executable, "-c", program, str(config), "0.36.0"],
+                        capture_output=True, text=True,
+                    )
+                    self.assertEqual(result.returncode == 0, version == "0.36.0")
+                    if version == "0.34.0":
+                        self.assertIn("does not declare vllm==0.36.0", result.stderr)
+
+    def test_runtime_gate_accepts_target_and_rejects_old_stack_before_device_queries(self):
+        source = (ROOT / "scripts/afd_build_and_compile.sh").read_text(encoding="utf-8")
+        program = source.split("# 6. torch / torch_npu 检查", 1)[1]
+        program = program.split("<<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
+        for torch_version, npu_version, accepted in (
+            ("2.13.0+cpu", "2.13.0.post1+dev20261216", True),
+            ("2.10.0+cpu", "2.13.0.post1+dev20261216", False),
+            ("2.13.0+cpu", "2.10.0.post7", False),
+        ):
+            with self.subTest(torch=torch_version, torch_npu=npu_version):
+                npu = types.SimpleNamespace(
+                    device_count=mock.Mock(return_value=1),
+                    get_device_name=mock.Mock(return_value="fixture"),
+                )
+                versions = {"torch": torch_version, "torch-npu": npu_version}
+                modules = {
+                    "torch": types.SimpleNamespace(__version__=torch_version, npu=npu),
+                    "torch_npu": types.SimpleNamespace(__version__=npu_version),
+                }
+                with mock.patch.dict(sys.modules, modules), \
+                     mock.patch("importlib.metadata.version", side_effect=versions.__getitem__), \
+                     contextlib.redirect_stdout(io.StringIO()):
+                    if accepted:
+                        exec(compile(program, "build-runtime", "exec"), {})
+                        npu.device_count.assert_called_once()
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, "requires.*found"):
+                            exec(compile(program, "build-runtime", "exec"), {})
+                        npu.device_count.assert_not_called()
 
 
 @unittest.skipUnless(BASH, "Bash is required")
